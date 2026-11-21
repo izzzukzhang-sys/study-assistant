@@ -1,7 +1,11 @@
 'use strict';
 
-const { passages, goals, connections, planFor, pageLabel } = Study;
-const storagePrefix = 'study-assistant/v1/' + BookSource.digest + '/';
+let { passages, goals, connections } = Study;
+let storagePrefix = 'study-assistant/v1/' + BookSource.digest + '/';
+let whole = null, verifiedCFA = true;
+const pageLabel = id => Study.pageLabel(id, passages);
+const escapeHTML = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
+const readingLabel = p => escapeHTML(typeof p.reading === 'number' ? 'Reading '+p.reading : p.reading);
 let pdfURL = null;
 const memory = new Map();
 let canSave = true;
@@ -39,21 +43,20 @@ let goalId = savedChoice(goals, 'goal');
 let startId = savedChoice(goals[goalId].starts, 'start/' + goalId);
 let mode = 'map';
 let evidence = null;
-const order = () => planFor(goalId, startId);
+const order = () => Study.planFor(goalId, startId,{goals,passages});
 const recommended = () => order().find(id => passageStatus(id) !== 'Read');
 let selected = recommended() || goals[goalId].target;
 const root = document.querySelector('#workspace');
 const goalMenu = document.querySelector('#goal');
 const startMenu = document.querySelector('#start');
 
-// All passage text and identifiers come from the verified edition in study.js.
-function pdfLink(id, label, className = '') {
+function pdfLink(id, label, className = '', page = passages[id].page) {
   if (!pdfURL) {
-    const prompt = className === 'primary' ? 'Choose Book 1 for ' + pageLabel(id) : label;
-    return '<button data-attach class="' + (className || 'text-action') + '" title="Choose your Book 1 PDF">' + prompt + '</button>';
+    const prompt = className === 'primary' ? 'Open PDF for ' + pageLabel(id) : label;
+    return '<button data-attach class="' + (className || 'text-action') + '">' + escapeHTML(prompt) + '</button>';
   }
   return '<a class="' + className + '" data-visit="' + id + '" target="_blank" rel="noopener" href="' +
-    pdfURL + '#page=' + passages[id].page + '">' + label + '</a>';
+    pdfURL + '#page=' + page + '">' + escapeHTML(label) + '</a>';
 }
 function setMenus() {
   goalMenu.replaceChildren(...Object.entries(goals).map(([key, g]) => new Option(g.name, key)));
@@ -65,9 +68,14 @@ function evidencePanel() {
   if (evidence === null) return '';
   const link = connections[evidence];
   return '<div class="evidence"><div class="section-title"><h3>' +
-    (link.inferred ? 'Inferred connection' : 'Textbook connection') +
-    '</h3><button type="button" class="text-action" data-close>Close</button></div><p>' + link.reason +
-    '</p><div class="refs">' + [link.from, link.to].map(id => pdfLink(id, passages[id].name + ' · ' + pageLabel(id))).join('') +
+    (link.term ? 'Shared vocabulary' : link.inferred ? 'Inferred connection' : 'Textbook connection') +
+    '</h3><button type="button" class="text-action" data-close>Close</button></div><p>' + escapeHTML(link.reason) +
+    '</p><div class="refs">' + [link.from, link.to].map((id,i) => {
+      if (!link.term) return pdfLink(id, passages[id].name + ' · ' + pageLabel(id));
+      const page = i ? link.toPage : link.fromPage;
+      return '<div>'+pdfLink(id, passages[id].name+' · p. '+page,'',page)+'<blockquote>'+
+        escapeHTML(BookIndex.excerpt(whole.pages[page-1].text,link.term))+'</blockquote></div>';
+    }).join('') +
     '</div></div>';
 }
 function mapPanel() {
@@ -76,43 +84,84 @@ function mapPanel() {
     if (link.from !== selected && link.to !== selected) return [];
     const outgoing = link.from === selected;
     const other = outgoing ? link.to : link.from;
-    const sentence = passages[link.from].name + ' ' + link.label + ' ' + passages[link.to].name;
+    const sentence = escapeHTML(passages[link.from].name + ' ' + link.label + ' ' + passages[link.to].name);
     return '<div class="branch"><button data-edge="' + index +
       '" class="edge" aria-label="View connection evidence: ' + sentence + (link.inferred ? ' (inferred)' : '') + '" title="' + sentence + '" aria-expanded="' + (evidence === index) +
-      '"><span>' + (outgoing ? '↓ ' : '↑ ') + link.label + '</span>' + (link.inferred ? '<small>Inferred</small>' : '') +
-      '</button><button class="neighbor" data-explore="' + other + '">' + passages[other].name +
+      '"><span>' + (link.term ? '↔ ' : outgoing ? '↓ ' : '↑ ') + escapeHTML(link.label) + '</span>' + (link.inferred ? '<small>Inferred</small>' : '') +
+      '</button><button class="neighbor" data-explore="' + other + '">' + escapeHTML(passages[other].name) +
       '<small>' + pageLabel(other) + '</small></button></div>';
   });
   return '<section class="panel map" aria-label="Passage connections"><div class="map-head"><h2>Concept map</h2></div>' +
-    '<div class="graph"><div class="center-node"><strong class="node-title">' + p.name +
-    '</strong><small>Reading ' + p.reading + ' · ' + pageLabel(selected) + '</small></div><div class="branches">' +
-    branches.join('') + '</div></div>' + evidencePanel() + '</section>';
+    '<div class="graph"><div class="center-node"><strong class="node-title">' + escapeHTML(p.name) +
+    '</strong><small>' + readingLabel(p) + ' · ' + pageLabel(selected) + '</small></div><div class="branches">' +
+    (branches.join('') || '<small>No cross-reading match found for this section.</small>') + '</div></div>' + evidencePanel() + '</section>';
 }
 function passagePanel(next) {
   const p = passages[selected];
   const state = passageStatus(selected);
   const heading = selected === next ? 'Recommended next' : 'Exploring the book';
   const finish = state === 'Visited' ? '<button class="secondary" data-finish>Finish and continue</button>' : '';
+  const terms = p.terms?.length ? '<h3>Trace a term across the book</h3><div class="term-list">'+p.terms.map(term=>'<button class="secondary" data-term="'+escapeHTML(term)+'">'+escapeHTML(term)+'</button>').join('')+'</div>' : '';
   const resume = next && selected !== next ? '<button class="text-action" data-resume>Return to next passage</button>' : '';
-  return '<section class="panel reading"><p class="eyebrow">' + heading + ' · Reading ' + p.reading +
-    '</p><h2 id="passage-title" tabindex="-1">' + p.name + '</h2><p>' + p.task + '</p><h3>Why here?</h3><p class="muted">' + p.why +
+  return '<section class="panel reading"><p class="eyebrow">' + heading + ' · ' + readingLabel(p) +
+    '</p><h2 id="passage-title" tabindex="-1">' + escapeHTML(p.name) + '</h2>' + (p.source ? '<h3>From the PDF</h3>' : '')+'<p>' + escapeHTML(p.task) + '</p><h3>Why here?</h3><p class="muted">' + escapeHTML(p.why) +
     '</p><div class="actions">' + pdfLink(selected,'Read ' + pageLabel(selected),'primary') + finish +
-    '</div><span class="state">' + state + '</span><div>' + resume + '</div></section>';
+    '</div><span class="state">' + state + '</span><div>' + resume + '</div>'+terms+'</section>';
 }
 function routePanel(ids, next) {
   return '<section class="panel route"><div class="section-title"><h3>' + (next ? 'Your reading order' : 'Route complete') +
     '</h3></div><ol>' + ids.map(id => '<li><button data-explore="' + id + '"' + (id === next ? ' aria-current="step"' : '') +
-      ' title="' + passages[id].name + '">' + (passageStatus(id) === 'Read' ? '✓ ' : '') + pageLabel(id) + '</button></li>').join('') + '</ol></section>';
+      ' title="' + escapeHTML(passages[id].name) + '">' + (passageStatus(id) === 'Read' ? '✓ ' : '') + pageLabel(id) + '</button></li>').join('') + '</ol></section>';
 }
 function checklist(ids) {
-  const byPage = Object.keys(passages).sort((a,b) => passages[a].page - passages[b].page);
+  const byPage = Object.keys(Study.passages).sort((a,b) => passages[a].page - passages[b].page);
   return '<section class="panel coverage"><p class="eyebrow">Book 1 · Pilot passages</p><h2>Book checklist</h2><div class="table-scroll"><table>' +
     '<thead><tr><th>Reading</th><th>Passage</th><th>PDF</th><th>Progress</th></tr></thead><tbody>' +
     byPage.map(id => '<tr><td>' + passages[id].reading + '</td><td><button class="text-action" data-explore="' + id + '">' +
       passages[id].name + '</button>' + (ids.includes(id) ? '<br><small>On your route</small>' : '') + '</td><td>' +
       pdfLink(id,pageLabel(id)) + '</td><td>' + passageStatus(id) + '</td></tr>').join('') + '</tbody></table></div></section>';
 }
+let query = '', resultLimit = 25, explanationsFirst = true;
+function sectionForPage(n) {
+  const group = whole.groups.find(g => g.page<=n && g.end>=n);
+  return group.sections.find(s => s.page<=n && s.end>=n);
+}
+function searchResults() {
+  const term = query.trim().toLowerCase();
+  if (!term) return '';
+  const hits = BookIndex.search(whole.pages,term,explanationsFirst);
+  const results = hits.slice(0,resultLimit).map(({page:n,rank,position}) => {
+    const s=sectionForPage(n);
+    return '<li><div>'+pdfLink(s.id,'PDF p. '+n,'',n)+' · <button class="text-action" data-section="'+s.id+'">'+escapeHTML(s.name)+'</button></div><small>'+
+      ['Possible definition','Emphasized term','Mention'][rank]+'</small><p>'+escapeHTML(BookIndex.excerpt(whole.pages[n-1].text,term,260,position))+'</p></li>';
+  });
+  return '<p class="muted">'+hits.length+' matching '+(hits.length===1?'page':'pages')+'</p><ul class="hits">'+results.join('')+
+    '</ul>'+(hits.length>resultLimit?'<button class="secondary" data-more>Show more pages</button>':'');
+}
+function wholeBook(ids) {
+  const groups=whole.groups.map(g => '<details class="book-group"><summary>'+escapeHTML(g.title)+' <small>· pp. '+g.page+'–'+g.end+'</small></summary><ul>'+
+    g.sections.map(s=>'<li><button class="text-action" data-section="'+s.id+'">'+escapeHTML(s.name)+'</button><span>'+
+       pdfLink(s.id,pageLabel(s.id))+' · '+passageStatus(s.id)+'</span></li>').join('')+'</ul></details>').join('');
+  return '<section class="panel coverage"><h2>Whole book</h2><p class="muted">'+whole.pages.length+' PDF pages · '+
+    whole.groups.reduce((sum,g)=>sum+g.sections.length,0)+' indexed sections · '+whole.links.length+' shared-term connections</p>'+
+    '<label class="book-search">Search all pages<input id="book-search" type="search" placeholder="Find a term or phrase…" value="'+escapeHTML(query)+'"></label>'+
+    '<label id="sort-label"'+(query.trim()?'':' hidden')+'>Search order <select id="search-order"><option value="explain">Explanations first</option><option value="page"'+(explanationsFirst?'':' selected')+'>Page order</option></select></label>'+
+    '<div id="book-results">'+searchResults()+'</div><div id="book-groups"'+(query.trim()?' hidden':'')+'>'+groups+'</div></section>'+
+    (verifiedCFA ? '<details class="worked-list"><summary>Worked CFA reading plans</summary>'+checklist(ids)+'</details>' : '');
+}
+function refreshResults() {
+  root.querySelector('#book-results').innerHTML=searchResults();
+  root.querySelector('#book-groups').hidden=Boolean(query.trim());
+  root.querySelector('#sort-label').hidden=!query.trim();
+}
+root.addEventListener('change',event=>{
+  if (event.target.id==='search-order') { explanationsFirst=event.target.value==='explain'; resultLimit=25; refreshResults(); }
+});
+root.addEventListener('input',event=>{
+  if (event.target.id==='book-search') { query=event.target.value; resultLimit=25; refreshResults(); }
+});
 function render() {
+  const openRows = mode==='coverage' ? [...root.querySelectorAll('details')].map(row=>row.open) : [];
   const ids = order();
   const read = ids.filter(id => passageStatus(id) === 'Read').length;
   const next = recommended();
@@ -122,8 +171,9 @@ function render() {
   bar.value = read;
   document.querySelector('#map-tab').setAttribute('aria-current', mode === 'map' ? 'page' : 'false');
   document.querySelector('#coverage-tab').setAttribute('aria-current', mode === 'coverage' ? 'page' : 'false');
-  root.innerHTML = mode === 'coverage' ? checklist(ids) :
+  root.innerHTML = mode === 'coverage' ? (whole ? wholeBook(ids) : checklist(ids)) :
     '<div class="desk">' + mapPanel() + passagePanel(next) + '</div>' + routePanel(ids,next);
+  if (openRows.length) root.querySelectorAll('details').forEach((row,i)=>{row.open=Boolean(openRows[i]);});
 }
 function resume() {
   selected = recommended() || goals[goalId].target;
@@ -158,6 +208,22 @@ root.onclick = event => {
   const button = event.target.closest('button,a');
   if (!button) return;
   const data = button.dataset;
+  if ('term' in data) {
+    query=data.term; resultLimit=25; mode='coverage'; render();
+    document.querySelector('#book-search').focus(); return;
+  }
+  if ('more' in data) { resultLimit+=25; refreshResults(); return; }
+  if ('section' in data) {
+    const id=data.section;
+    goalId=Object.keys(goals).find(key=>goals[key].sections?.includes(id));
+    const index=goals[goalId].sections.indexOf(id);
+    startId=index ? 'at-'+index : 'begin';
+    save('goal',goalId); save('start/'+goalId,startId);
+    setMenus(); resume();
+    selected=id; render();
+    document.querySelector('#passage-title').focus();
+    return;
+  }
   if ('attach' in data) { document.querySelector('#attach').click(); return; }
   if ('visit' in data) {
     recordVisit(button);
@@ -192,7 +258,20 @@ window.addEventListener('storage', event => {
 });
 setMenus();
 render();
-BookSource.connect(document.querySelector('#attach'), document.querySelector('#file-status'), url => {
-  pdfURL = url;
+BookSource.connect(document.querySelector('#attach'), document.querySelector('#file-status'), book => {
+  pdfURL = book.url;
+  whole = book.index;
+  verifiedCFA = book.digest === BookSource.digest;
+  storagePrefix='study-assistant/v1/'+book.digest+'/';
+  ({passages,goals,connections}=BookIndex.catalog(whole,verifiedCFA ? Study : null));
+  goalId=savedChoice(goals,'goal');
+  startId=savedChoice(goals[goalId].starts,'start/'+goalId);
+  selected=recommended() || goals[goalId].target;
+  evidence=null; query=''; resultLimit=25;
+  document.querySelector('#book-name').textContent=book.title;
+  document.title=book.title+' · Study Assistant';
+  mode=book.showContents ? 'coverage' : 'map';
+  root.replaceChildren();
+  setMenus();
   render();
 });

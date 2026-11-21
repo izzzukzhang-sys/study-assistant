@@ -75,23 +75,24 @@ const Study = (() => {
     }
   };
 
-  function planFor(goalId, startId) {
-    const goal = goals[goalId];
+  function planFor(goalId, startId, book = {goals, passages}) {
+    const goal = book.goals[goalId];
+    if (goal.sections) return goal.sections.slice(goal.starts[startId].offset);
     const seen = new Set(goal.starts[startId].known);
     const order = [];
     function include(id) {
       if (seen.has(id)) return;
       seen.add(id);
-      for (const prerequisite of passages[id].requires) include(prerequisite);
+      for (const prerequisite of book.passages[id].requires) include(prerequisite);
       order.push(id);
     }
     include(goal.target);
     return order;
   }
 
-  function pageLabel(id) {
-    const {page, end} = passages[id];
-    return end ? 'pp. ' + page + '–' + end : 'p. ' + page;
+  function pageLabel(id, source = passages) {
+    const {page, end} = source[id];
+    return end && end > page ? 'pp. ' + page + '–' + end : 'p. ' + page;
   }
   return { passages, goals, connections, planFor, pageLabel };
 })();

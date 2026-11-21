@@ -74,6 +74,25 @@ footer { margin:1.4rem 0; align-items:start; border-top:1px solid var(--line); p
 footer div { text-align:right; }
 #attach { width:1px; height:1px; opacity:0; position:absolute; }
 footer div:focus-within label { outline:2px solid #ad7839; }
+.import-bar { display:flex; align-items:center; flex-wrap:wrap; gap:.7rem; color:var(--muted); font-size:.87rem; margin-bottom:1rem; }
+.import-bar label { cursor:pointer; }
+.import-bar:focus-within label { outline:2px solid #ad7839; }
+.book-search { display:grid; gap:.35rem; font-weight:600; margin:1.25rem 0 .8rem; }
+.book-search input { width:100%; padding:.7rem .85rem; color:var(--ink); background:white; border:1px solid #abbeb1; border-radius:7px; }
+.book-group { border-top:1px solid var(--line); padding:.6rem 0; }
+.book-group summary,.worked-list summary { cursor:pointer; }
+.book-group small,.book-group li span { color:var(--muted); font-size:.85rem; }
+.book-group ul,.hits { list-style:none; padding:0; }
+.book-group li { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.5rem; padding:.3rem 0 .3rem 1rem; }
+.book-group li button { text-align:left; }
+.hits li { padding:.7rem 0; border-bottom:1px solid var(--line); }
+.hits li p,.refs blockquote { color:var(--muted); margin:.3rem 0 .6rem; }
+.worked-list { margin:1.25rem 0; }
+.term-list { display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.45rem; }
+.term-list button { font-size:.8rem; padding:.22rem .5rem; }
+.settings label { min-width:0; max-width:100%; }
+.settings select { width:100%; max-width:32rem; }
+.book-edition { overflow-wrap:anywhere; }
 .source-notice { color:var(--muted); font-size:.85rem; margin:-.6rem 0 1rem; }
 @media(max-width:760px) {
   .desk { grid-template-columns:1fr; } .heading { align-items:start; flex-direction:column; margin-top:1.4rem; }
