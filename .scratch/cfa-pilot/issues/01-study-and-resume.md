@@ -17,4 +17,12 @@ Implemented.
 
 ## Implementation scope
 
-The [study desk](../../../index.html) uses passage focus as its working layout. The prototype ticket remains available for learner feedback. The other implementation slices proposed from the [pilot spec](../../first-reading-plan/spec.md) cover mapping an uploaded book, adapting practice and coverage to assessment results, and filling missing prerequisites from cited sources.
+The [study desk](../../../index.html) uses passage focus as its working layout. The prototype ticket remains available for learner feedback.
+
+## Proposed follow-up tickets
+
+1. **Find connections in an uploaded textbook.** Build on the study desk to locate concepts and supporting pages in a new searchable PDF and open a plan derived from that book.
+2. **Adapt the next reading using practice results.** Build on the study desk to score keyed practice, schedule a later application, and update coverage for skipped practice and deferred passages. This can start with the verified CFA content independently of arbitrary book uploads.
+3. **Fill an assumed prerequisite from a cited source.** Build on uploaded-book mapping to locate a gap, compare outside explanations, and present the chosen source in the context of the passage.
+
+The [pilot specification](../../first-reading-plan/spec.md) carries the acceptance criteria for the wider build.

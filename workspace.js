@@ -2,7 +2,7 @@
 
 const { passages, goals, connections, planFor, pageLabel } = Study;
 const storagePrefix = 'study-assistant/v1/' + BookSource.digest + '/';
-let pdfURL = BookSource.local;
+let pdfURL = null;
 const memory = new Map();
 let canSave = true;
 
@@ -48,6 +48,10 @@ const startMenu = document.querySelector('#start');
 
 // All passage text and identifiers come from the verified edition in study.js.
 function pdfLink(id, label, className = '') {
+  if (!pdfURL) {
+    const prompt = className === 'primary' ? 'Choose Book 1 for ' + pageLabel(id) : label;
+    return '<button data-attach class="' + (className || 'text-action') + '" title="Choose your Book 1 PDF">' + prompt + '</button>';
+  }
   return '<a class="' + className + '" data-visit="' + id + '" target="_blank" rel="noopener" href="' +
     pdfURL + '#page=' + passages[id].page + '">' + label + '</a>';
 }
@@ -74,7 +78,7 @@ function mapPanel() {
     const other = outgoing ? link.to : link.from;
     const sentence = passages[link.from].name + ' ' + link.label + ' ' + passages[link.to].name;
     return '<div class="branch"><button data-edge="' + index +
-      '" class="edge" aria-label="View connection evidence" title="' + sentence + '" aria-expanded="' + (evidence === index) +
+      '" class="edge" aria-label="View connection evidence: ' + sentence + (link.inferred ? ' (inferred)' : '') + '" title="' + sentence + '" aria-expanded="' + (evidence === index) +
       '"><span>' + (outgoing ? '↓ ' : '↑ ') + link.label + '</span>' + (link.inferred ? '<small>Inferred</small>' : '') +
       '</button><button class="neighbor" data-explore="' + other + '">' + passages[other].name +
       '<small>' + pageLabel(other) + '</small></button></div>';
@@ -91,7 +95,7 @@ function passagePanel(next) {
   const finish = state === 'Visited' ? '<button class="secondary" data-finish>Finish and continue</button>' : '';
   const resume = next && selected !== next ? '<button class="text-action" data-resume>Return to next passage</button>' : '';
   return '<section class="panel reading"><p class="eyebrow">' + heading + ' · Reading ' + p.reading +
-    '</p><h2 id="passage-title">' + p.name + '</h2><p>' + p.task + '</p><h3>Why here?</h3><p class="muted">' + p.why +
+    '</p><h2 id="passage-title" tabindex="-1">' + p.name + '</h2><p>' + p.task + '</p><h3>Why here?</h3><p class="muted">' + p.why +
     '</p><div class="actions">' + pdfLink(selected,'Read ' + pageLabel(selected),'primary') + finish +
     '</div><span class="state">' + state + '</span><div>' + resume + '</div></section>';
 }
@@ -141,32 +145,47 @@ startMenu.onchange = () => {
 };
 document.querySelector('#map-tab').onclick = resume;
 document.querySelector('#coverage-tab').onclick = () => { mode = 'coverage'; render(); };
+function recordVisit(button) {
+  save('visited/' + button.dataset.visit,'1');
+  // Keep the actual anchor alive while the browser starts the PDF navigation.
+  setTimeout(render, 0);
+}
+root.onauxclick = event => {
+  const link = event.target.closest('a[data-visit]');
+  if (event.button === 1 && link) recordVisit(link);
+};
 root.onclick = event => {
   const button = event.target.closest('button,a');
   if (!button) return;
   const data = button.dataset;
+  if ('attach' in data) { document.querySelector('#attach').click(); return; }
   if ('visit' in data) {
-    save('visited/' + data.visit,'1');
-    // Let the link open the PDF before updating the visited state on the desk.
-    setTimeout(render, 0);
+    recordVisit(button);
     return;
   }
   if ('finish' in data && passageStatus(selected) === 'Visited') {
     save('read/' + selected,'1');
     resume();
+    document.querySelector('#passage-title').focus();
     return;
   }
-  if ('resume' in data) { resume(); return; }
+  if ('resume' in data) { resume(); document.querySelector('#passage-title').focus(); return; }
+  const previousEdge = evidence;
   if ('explore' in data) { selected = data.explore; mode = 'map'; evidence = null; }
   if ('edge' in data) { const index = Number(data.edge); evidence = evidence === index ? null : index; }
   if ('close' in data) evidence = null;
   render();
   if ('edge' in data) root.querySelector('[data-edge="' + data.edge + '"]')?.focus();
+  if ('close' in data) root.querySelector('[data-edge="' + previousEdge + '"]')?.focus();
+  if ('explore' in data) document.querySelector('#passage-title').focus();
 };
 window.addEventListener('storage', event => {
   if (event.key === null || event.key.startsWith(storagePrefix)) {
-    goalId = savedChoice(goals,'goal');
-    startId = savedChoice(goals[goalId].starts,'start/' + goalId);
+    const nextGoal = savedChoice(goals,'goal');
+    const nextStart = savedChoice(goals[nextGoal].starts,'start/' + nextGoal);
+    if (goalId === nextGoal && startId === nextStart) { render(); return; }
+    goalId = nextGoal;
+    startId = nextStart;
     setMenus();
     resume();
   }

@@ -3,7 +3,6 @@
 // The sample page numbers identify this particular PDF edition.
 const BookSource = {
   digest: '17f6dfc8a2a433addd511f17d9654a5a5e4948fe76cc2297d65bd3713b575f94',
-  local: new URL('../../../Desktop/Study Assistant/CFA level 1/CFA 2027 Level I Schweser Notes Book 1.pdf', location.href).href,
 
   async connect(input, status, useSource) {
     let database;
@@ -39,12 +38,14 @@ const BookSource = {
       if (!file) return;
       input.disabled = true;
       status.textContent = 'Checking the edition…';
+      let active = false;
       try {
         if (file.size !== 13150874) throw new RangeError();
         const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
         const hex = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2,'0')).join('');
         if (hex !== this.digest) throw new RangeError();
         useFile(file);
+        active = true;
         status.textContent = 'Using your copy for this session.';
         if (database) {
           await new Promise((resolve, reject) => {
@@ -57,7 +58,7 @@ const BookSource = {
         }
       } catch (error) {
         if (error instanceof RangeError) status.textContent = 'Choose the original 2027 Level I SchweserNotes Book 1 PDF for these page references.';
-        else if (input.files[0] && status.textContent !== 'Using your copy for this session.') status.textContent = 'Could not open this PDF. Choose the file again.';
+        else if (!active) status.textContent = 'Could not open this PDF. Choose the file again.';
       } finally {
         input.disabled = false;
         input.value = '';
