@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Study Assistant · CFA Level I</title>
+  <link rel="stylesheet" href="study.css">
+  <script defer src="study.js"></script>
+  <script defer src="book-source.js"></script>
+  <script defer src="workspace.js"></script>
+</head>
+<body>
+  <header class="masthead"><div class="wrap mast-inner">
+    <div class="wordmark"><span class="book-mark" aria-hidden="true"></span>Study Assistant</div>
+    <div class="book-edition">2027 SchweserNotes <span> / </span> Book 1</div>
+  </div></header>
+  <main class="wrap">
+    <div class="heading"><div><p class="eyebrow">CFA Level I</p><h1>Your study desk</h1></div>
+      <nav aria-label="Workspace"><button id="map-tab" type="button">Concept map</button><button id="coverage-tab" type="button">Book checklist</button></nav>
+    </div>
+    <section class="settings" aria-label="Personalize your plan">
+      <label>Study goal<select id="goal"></select></label>
+      <label>Starting point<select id="start"></select></label>
+      <div class="progress"><span id="progress-label"></span><progress id="progress" aria-label="Passages read in this route"></progress></div>
+    </section>
+    <div id="workspace"></div>
+    <footer><span id="save-status" role="status">Progress saves in this browser.</span><div><label for="attach" class="text-action">Choose your Book 1 PDF</label>
+      <input id="attach" type="file" accept=".pdf,application/pdf"><span id="file-status" role="status"></span></div></footer>
+  </main>
+  <noscript>This local study workspace needs JavaScript to display your plan.</noscript>
+</body>
+</html>
