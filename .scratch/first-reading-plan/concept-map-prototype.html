@@ -1,0 +1,214 @@
+<!doctype html>
+<!-- Throwaway study of three concept-map layouts. Switch with ?variant=focus, path, or overview. -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book 1 · Concept map prototype</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #f6f5ef; color: #202e28; font: 16px/1.55 system-ui,sans-serif }
+  header,main { max-width: 970px; margin: auto; padding: 22px clamp(16px,4vw,42px) }
+  header { display: flex; justify-content: space-between; gap: 16px; border-bottom: 1px solid #cbd1c5; color: #4c6255 }
+  main { padding-bottom: 100px }
+  h1,h2,h3,p { margin: 0 0 .65em }
+  h1,h2 { font-family: Georgia,serif; font-weight: 500; line-height: 1.15 }
+  h1 { font-size: clamp(2rem,5vw,3.4rem) }
+  h2 { font-size: 1.55rem }
+  small,.meta { color: #52665b }
+  button,a { font: inherit; color: #205a41 }
+  button { cursor: pointer; border: 1px solid #abc0af; background: #fffef9; border-radius: 7px; padding: 6px 12px }
+  button:focus-visible,a:focus-visible,summary:focus-visible { outline: 3px solid #c47832; outline-offset: 2px }
+  .primary { background: #205a41; color: white; border-color: #205a41 }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: .6rem 0 }
+  .split { display: grid; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); gap: 30px }
+  .card { background: #fffef9; border: 1px solid #cbd1c5; border-radius: 12px; padding: clamp(16px,3vw,26px) }
+  .hero { border-top: 4px solid #528466 }
+  .panel { margin: 1rem 0 }
+  .branch { padding: .3rem 0 .3rem 1rem; margin: .7rem 0; border-left: 2px solid #99b69e }
+  .branch summary { cursor: pointer }
+  .linkpair { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; vertical-align: middle; max-width: 94% }
+  .linkpair strong { color: #224333; background: #e5ede3; border: 1px solid #b8cbb8; border-radius: 6px; padding: 2px 7px; font-size: .93rem }
+  .edge { font-size: .86rem; color: #485e50 }
+  .edge::after { content: ' →' }
+  .branch p { margin: .5rem 0 }
+  .route { list-style: decimal; padding-left: 1.8rem }
+  .route li { padding: .35rem }
+  [aria-pressed=true] { background: #deebdf; font-weight: 600 }
+  .cluster { padding: .75rem 0; border-bottom: 1px solid #d7dacf }
+  .controls { display: flex; gap: 12px 24px; flex-wrap: wrap; border-bottom: 1px solid #cbd1c5; padding-bottom: 16px; margin-bottom: 20px }
+  .controls label { display: grid; gap: 3px; font-size: .83rem; font-weight: 600 }
+  select { font: inherit; font-size: .95rem; padding: 7px; color: #205a41; background: #fffef9; border: 1px solid #abc0af; border-radius: 7px; max-width: 100% }
+  .trail { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; color: #355e4a; margin: 0 0 1rem }
+  .trail li + li::before { content: '→'; margin-right: 6px }
+  nav { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); background: #21392e; color: white; display: flex; align-items: center; gap: 12px; padding: 5px 8px; border-radius: 30px; white-space: nowrap; font-size: 14px }
+  nav button { color: white; background: transparent; border: 0; font-size: 18px }
+  @media(max-width: 680px) { .split { grid-template-columns: 1fr; gap: 12px } }
+</style>
+<header><strong>SchweserNotes · Book 1</strong><span>Reading plan prototype</span></header>
+<main id="app"></main>
+<nav aria-label="Compare layouts"><button id="back" aria-label="Previous layout">←</button><span id="layout"></span><button id="forward" aria-label="Next layout">→</button></nav>
+<script>
+const dividendPassages = [
+  { name: 'Income from an investment', page: 19, reading: 1, title: 'The income part of return',
+    why: 'Separate cash income from price changes. This gives you a place to connect the term “dividend yield” when it returns.' },
+  { name: 'Dividends', page: 35, reading: 2, title: 'Where the cash comes from',
+    why: 'Read the paragraph on equities. It explains how a company can distribute cash to shareholders, giving the income on page 19 a concrete source.' },
+  { name: 'Dividend yield', page: 80, reading: 4, title: 'From income to valuation',
+    why: 'The model relates an expected dividend to today’s share price. Compare that forward-looking yield with the cash received in the earlier return calculation.' }
+];
+const dividendLinks = [
+  { from: 0, to: 1, label: 'can be paid as', note: 'Page 19 includes dividends in the income part of return. Page 35 identifies the company as the source of that distribution.' },
+  { from: 1, to: 2, label: 'enter the numerator of', note: 'Page 35 describes the payment. Page 80 uses the expected payment per share to calculate a yield at the current share price.' },
+  { from: 0, to: 2, label: 'connects to equity valuation through', inferred: true, note: 'The earlier passage measures income received. The valuation passage looks ahead to expected income. The change in timing explains why the same term does different work.' }
+];
+const returnPassages = [
+  { name: 'Present value', page: 71, end: 72, reading: 4, title: 'Bring one future payment back to today',
+    why: 'Start at Module 4.1 on p. 71 and stop after the first zero-coupon bond example on p. 72. Discounting one payment gives you the building block for comparing several cash flows.' },
+  { name: 'Net present value', page: 431, end: 432, reading: 24, title: 'Compare cash flows at the same date',
+    why: 'Start at the Net Present Value heading on p. 431 and follow the project example on p. 432. With a rate given, work out what is left after the initial investment.' },
+  { name: 'Internal rate of return', page: 433, reading: 24, title: 'Find the rate that balances the cash flows',
+    why: 'Read the opening explanation of IRR. The question has changed: now the cash flows are known and the rate that makes their net present value zero is the unknown.' },
+  { name: 'Money-weighted return', page: 47, end: 48, reading: 3, title: 'Apply IRR to an investor’s deposits and withdrawals',
+    why: 'Read the opening of Module 3.1 and its example through p. 48. Trace the timing of the second investment, then identify the rate that balances this investor’s own cash flows.' }
+];
+const returnLinks = [
+  { from: 0, to: 1, label: 'is used to calculate', inferred: true, note: 'Page 71 discounts one future payment. Page 431 combines the present values of the project cash flows. The same operation now applies to a whole timeline.' },
+  { from: 1, to: 2, label: 'equals zero at the', note: 'Page 433 defines IRR by its effect on a project’s NPV. Compare the role of the rate here with the given rate in the example on p. 432.' },
+  { from: 3, to: 2, label: 'is a portfolio application of', note: 'Page 47 explicitly identifies money-weighted return as an IRR. Compare its investor cash flows with the project cash flows on p. 433.' }
+];
+const routes = {
+  review: { label: 'Start with discounting', order: [0,1,2,3], why: 'You chose a refresher. Start in Reading 4, use the project example in Reading 24, then return to the portfolio problem in Reading 3.' },
+  partial: { label: 'Revisit NPV and IRR', order: [1,2,3], why: 'Start with the project example. It shows why a zero NPV defines a rate of return before you meet the portfolio calculation.' },
+  direct: { label: 'Start at the portfolio example', order: [3], why: 'Start at Reading 3. If the phrase “zero net present value” is unfamiliar, choose a refresher above to bring its explanation forward.' }
+};
+const variants = ['focus','path','overview'];
+const names = ['Passage focus','Study path','Reading overview'];
+const pdf = 'file:///Users/izzzuk/Desktop/Study%20Assistant/CFA%20level%201/CFA%202027%20Level%20I%20Schweser%20Notes%20Book%201.pdf';
+const params = new URLSearchParams(location.search);
+const localLayout = new URLSearchParams(location.hash.slice(1)).get('variant');
+let variant = Math.max(0, variants.indexOf(localLayout || params.get('variant')));
+let topic = params.get('topic') === 'dividends' ? 'dividends' : 'returns';
+let route = 'direct';
+const progress = {
+  returns: { visited: new Set(), finished: new Set() },
+  dividends: { visited: new Set(), finished: new Set() }
+};
+function passagesForTopic() { return topic === 'returns' ? returnPassages : dividendPassages; }
+function readingOrder() { return topic === 'returns' ? routes[route].order : [0,1,2]; }
+function nextPassage() {
+  return readingOrder().find(i => !progress[topic].finished.has(i)) ?? -1;
+}
+let selected = nextPassage();
+const app = document.querySelector('#app');
+function status(i) {
+  const { visited, finished } = progress[topic];
+  if (finished.has(i)) return 'Read';
+  return visited.has(i) ? 'Visited' : 'Unread';
+}
+function pdfLink(i) {
+  const p = passagesForTopic()[i];
+  const label = p.end ? 'PDF pp. ' + p.page + '–' + p.end : 'PDF p. ' + p.page;
+  return '<a href="' + pdf + '#page=' + p.page + '" target="_blank" rel="noopener" data-visit="' + i + '">' + label + '</a>';
+}
+function selectButton(i) {
+  return '<button data-select="' + i + '" aria-pressed="' + (i === selected) + '">' + passagesForTopic()[i].name + '</button>';
+}
+function detail() {
+  const p = passagesForTopic()[selected];
+  const { visited, finished } = progress[topic];
+  const heading = selected === nextPassage() ? 'Recommended next' : 'Exploring';
+  return '<article class="card hero"><p class="meta">' + heading + ' · Reading ' + p.reading + ' · ' + status(selected) +
+    '</p><h2>' + p.title + '</h2><p>' + p.why + '</p><div class="row">' + pdfLink(selected) +
+    (visited.has(selected) && !finished.has(selected) ? '<button class="primary" data-finish>Finish and continue</button>' : '') + '</div></article>';
+}
+function connections(i) {
+  const passages = passagesForTopic();
+  const links = topic === 'returns' ? returnLinks : dividendLinks;
+  const rows = links.filter(l => l.from === i || l.to === i).map(l => {
+    const other = l.from === i ? l.to : l.from;
+    return '<details class="branch"><summary><span class="linkpair"><strong>' + passages[l.from].name + '</strong><span class="edge">' + l.label + '</span><strong>' + passages[l.to].name +
+      '</strong>' + (l.inferred ? '<small>Inferred</small>' : '') + '</span></summary><p>' + l.note + '</p><div class="row">' +
+      pdfLink(l.from) + pdfLink(l.to) + '</div><button data-select="' + other + '">Explore ' + passages[other].name.toLowerCase() + '</button></details>';
+  });
+  return '<section class="panel"><h2>Connections</h2>' + rows.join('') + '</section>';
+}
+function focusView() {
+  return '<div class="split">' + detail() + connections(selected) + '</div>';
+}
+function pathView() {
+  return '<ol class="route">' + readingOrder().map(i => '<li>' + selectButton(i) + ' <small>' + status(i) + ' · p. ' + passagesForTopic()[i].page + '</small></li>').join('') +
+    '</ol>' + detail() + connections(selected);
+}
+function overviewView() {
+  const passages = passagesForTopic();
+  const byPage = passages.map((p,i) => i).sort((a,b) => passages[a].page - passages[b].page);
+  return '<div class="split"><section><h2>Readings in this sample</h2>' +
+    byPage.map(i => '<div class="cluster"><small>Reading ' + passages[i].reading + ' · ' + status(i) + '</small><div>' + selectButton(i) + '</div></div>').join('') +
+    '</section><div>' + connections(selected) + detail() + '</div></div>';
+}
+function render() {
+  const passages = passagesForTopic();
+  const order = readingOrder();
+  const next = nextPassage();
+  const overview = next < 0 ? 'Route complete' : 'Next · ' + passages[next].name;
+  const resume = next >= 0 && next !== selected ? '<button data-select="' + next + '">Return to next passage</button>' : '';
+  const entry = topic === 'returns' ? '<label>Where would you like to begin?<select id="entry">' +
+    Object.entries(routes).map(([key,r]) => '<option value="' + key + '"' + (key === route ? ' selected' : '') + '>' + r.label + '</option>').join('') + '</select></label>' : '';
+  const topicMenu = '<label>Study goal<select id="topic"><option value="returns">Understand money-weighted return</option>' +
+    '<option value="dividends"' + (topic === 'dividends' ? ' selected' : '') + '>Connect dividends to valuation</option></select></label>';
+  const count = order.filter(i => progress[topic].finished.has(i)).length;
+  const routeNote = topic === 'returns' ? '<p>' + routes[route].why + '</p>' : '';
+  const trail = '<ol class="trail" aria-label="Pages in study order">' + order.map(i => '<li>p. ' + passages[i].page + '</li>').join('') + '</ol>';
+  app.innerHTML = '<div class="controls">' + topicMenu + entry + '</div><p class="meta">' + overview + '</p><h1>' + passages[selected].name + '</h1>' +
+    routeNote + trail + '<div class="row"><small>' + count + ' of ' + order.length + ' route passages read</small>' + resume + '</div>' + [focusView,pathView,overviewView][variant]();
+  document.querySelector('#layout').textContent = 'Layout ' + (variant + 1) + '/3 · ' + names[variant];
+}
+app.addEventListener('change', event => {
+  if (event.target.id === 'topic') topic = event.target.value;
+  else if (event.target.id === 'entry') route = event.target.value;
+  else return;
+  const id = event.target.id;
+  const next = nextPassage();
+  selected = next >= 0 ? next : readingOrder().at(-1);
+  render();
+  document.getElementById(id)?.focus();
+});
+app.addEventListener('click', event => {
+  const target = event.target.closest('button,a');
+  if (!target) return;
+  if (target.hasAttribute('data-visit')) {
+    progress[topic].visited.add(Number(target.dataset.visit));
+    const expanded = Array.from(app.querySelectorAll('details')).map(item => item.open);
+    setTimeout(() => {
+      render();
+      app.querySelectorAll('details').forEach((item,i) => { item.open = Boolean(expanded[i]); });
+    }, 0);
+    return;
+  }
+  if (target.hasAttribute('data-select')) selected = Number(target.dataset.select);
+  if (target.hasAttribute('data-finish')) {
+    progress[topic].finished.add(selected);
+    if (nextPassage() >= 0) selected = nextPassage();
+  }
+  render();
+});
+function cycle(direction) {
+  variant = (variant + direction + variants.length) % variants.length;
+  const url = new URL(location.href);
+  url.searchParams.set('variant', variants[variant]);
+  url.hash = '';
+  try { history.replaceState(null, '', url); } catch { location.hash = 'variant=' + variants[variant]; }
+  render();
+}
+document.querySelector('#back').onclick = () => cycle(-1);
+document.querySelector('#forward').onclick = () => cycle(1);
+document.addEventListener('keydown', event => {
+  if (event.target.closest('input,textarea,select,[contenteditable=true]') || event.altKey || event.metaKey || event.ctrlKey) return;
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault();
+    cycle(event.key === 'ArrowLeft' ? -1 : 1);
+  }
+});
+render();
+</script>
+</html>
