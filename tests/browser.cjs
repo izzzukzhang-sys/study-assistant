@@ -86,6 +86,22 @@ test('a reader can reopen the desk and their attached edition at the next unfini
     await page.locator('.worked-list summary').click();
     const row = page.getByRole('row').filter({ hasText: '71–72' });
     assert.equal(await row.getByRole('cell').last().innerText(), 'Read');
+    await row.getByRole('button', {name:'Present value'}).click();
+    await page.getByRole('button', {name:'110', exact:true}).click();
+    await page.getByText('Review this calculation. Divide 110', {exact:false}).waitFor();
+    await page.getByRole('button', {name:'300', exact:true}).click();
+    await page.getByRole('button', {name:'200 now', exact:true}).click();
+    await page.getByText('Two correct applications recorded.', {exact:false}).waitFor();
+    const later = await context.newPage();
+    await later.goto(url);
+    await ready(later);
+    assert.equal(await later.locator('#passage-title').innerText(), 'Present value');
+    await later.getByRole('button', {name:'105', exact:true}).click();
+    await later.getByText('Review the discounting example before continuing to NPV.').waitFor();
+    await later.getByRole('button', {name:'Finish discounting review'}).click();
+    assert.equal(await later.locator('#passage-title').innerText(), 'Net present value');
+    await later.close();
+
     await page.locator('#attach').setInputFiles({name:'Other.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test')});
     await page.getByText(/could not be read as a PDF/i).waitFor();
     await page.getByRole('button',{name:'Concept map',exact:true}).click();

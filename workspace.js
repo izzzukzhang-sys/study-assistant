@@ -44,7 +44,31 @@ let startId = savedChoice(goals[goalId].starts, 'start/' + goalId);
 let mode = 'map';
 let evidence = null;
 const order = () => Study.planFor(goalId, startId,{goals,passages});
-const recommended = () => order().find(id => passageStatus(id) !== 'Read');
+let practiceSession = String(Date.now()) + '-' + Math.random();
+try {
+  practiceSession = sessionStorage.getItem('study-practice-session') || practiceSession;
+  sessionStorage.setItem('study-practice-session', practiceSession);
+} catch {}
+
+
+function practiceAttempts() {
+  return JSON.parse(load('practice/discounting') || '[]');
+}
+
+function practiceProgress() {
+  if (!verifiedCFA || !pdfURL) return {};
+  return Practice.progress(practiceAttempts(), practiceSession);
+}
+
+function recommended() {
+  const next = order().find(id => passageStatus(id) !== 'Read');
+  if (next === 'npv' && passageStatus('present') === 'Read') {
+    const progress = practiceProgress();
+    if (progress.qualified && (progress.question || progress.delayed?.correct === false) &&
+        !load('practice/reviewed')) return 'present';
+  }
+  return next;
+}
 let selected = recommended() || goals[goalId].target;
 const root = document.querySelector('#workspace');
 const goalMenu = document.querySelector('#goal');
@@ -96,6 +120,30 @@ function mapPanel() {
     '</strong><small>' + readingLabel(p) + ' · ' + pageLabel(selected) + '</small></div><div class="branches">' +
     (branches.join('') || '<small>No cross-reading match found for this section.</small>') + '</div></div>' + evidencePanel() + '</section>';
 }
+function practicePanel(next) {
+  if (selected !== 'present' || !verifiedCFA || !pdfURL) return '';
+  const progress = practiceProgress();
+  const question = progress.question;
+  const review = next === 'present' && passageStatus('present') === 'Read';
+  const attempts = practiceAttempts();
+  const feedback = attempts.at(-1);
+  const feedbackHTML = feedback ? '<p role="status">' + (feedback.correct ? 'Correct. ' : 'Review this calculation. ') +
+    escapeHTML(feedback.explanation) + '</p>' : '';
+  let task = '<p>Two correct applications recorded. A fresh check will be available in a later session.</p>';
+  if (progress.delayed) {
+    task = progress.delayed.correct ? '<p>Later application passed.</p>' :
+      '<p>Review the discounting example before continuing to NPV.</p>';
+  } else if (question) {
+    task = '<p data-attempt-count="' + attempts.length + '">' + escapeHTML(question.prompt) + '</p><div class="actions">' +
+      question.choices.map((choice, index) => '<button class="secondary" data-answer="' + index +
+        '">' + escapeHTML(choice) + '</button>').join('') + '</div>';
+  }
+  const continueButton = review && progress.delayed && !progress.delayed.correct
+    ? '<button class="secondary" data-practice-reviewed>Finish discounting review</button>' : '';
+  return '<div class="evidence"><h3>' + (progress.qualified ? 'Discounting check' : 'Discounting practice') +
+    '</h3>' + feedbackHTML + task + continueButton + '</div>';
+}
+
 function passagePanel(next) {
   const p = passages[selected];
   const state = passageStatus(selected);
@@ -106,12 +154,12 @@ function passagePanel(next) {
   return '<section class="panel reading"><p class="eyebrow">' + heading + ' · ' + readingLabel(p) +
     '</p><h2 id="passage-title" tabindex="-1">' + escapeHTML(p.name) + '</h2>' + (p.source ? '<h3>From the PDF</h3>' : '')+'<p>' + escapeHTML(p.task) + '</p><h3>Why here?</h3><p class="muted">' + escapeHTML(p.why) +
     '</p><div class="actions">' + pdfLink(selected,'Read ' + pageLabel(selected),'primary') + finish +
-    '</div><span class="state">' + state + '</span><div>' + resume + '</div>'+terms+'</section>';
+    '</div><span class="state">' + state + '</span><div>' + resume + '</div>'+terms+practicePanel(next)+'</section>';
 }
 function routePanel(ids, next) {
   return '<section class="panel route"><div class="section-title"><h3>' + (next ? 'Your reading order' : 'Route complete') +
     '</h3></div><ol>' + ids.map(id => '<li><button data-explore="' + id + '"' + (id === next ? ' aria-current="step"' : '') +
-      ' title="' + escapeHTML(passages[id].name) + '">' + (passageStatus(id) === 'Read' ? '✓ ' : '') + pageLabel(id) + '</button></li>').join('') + '</ol></section>';
+      ' title="' + escapeHTML(passages[id].name) + '">' + (passageStatus(id) === 'Read' && id !== next ? '✓ ' : '') + pageLabel(id) + '</button></li>').join('') + '</ol></section>';
 }
 function checklist(ids) {
   const byPage = Object.keys(Study.passages).sort((a,b) => passages[a].page - passages[b].page);
@@ -208,6 +256,30 @@ root.onclick = event => {
   const button = event.target.closest('button,a');
   if (!button) return;
   const data = button.dataset;
+  if ('answer' in data && selected === 'present') {
+    const question = practiceProgress().question;
+    if (!question) return;
+    const attempts = practiceAttempts();
+    if (Number(root.querySelector('[data-attempt-count]')?.dataset.attemptCount) !== attempts.length) {
+      render();
+      return;
+    }
+    const attempt = {
+      id: question.id, correct: Number(data.answer) === question.answer,
+      unaided: true, session: practiceSession, time: Date.now(),
+      explanation: question.explanation
+    };
+    save('practice/discounting', JSON.stringify([...attempts, attempt]));
+    render();
+    root.querySelector('.reading [role="status"]')?.setAttribute('tabindex', '-1');
+    root.querySelector('.reading [role="status"]')?.focus();
+    return;
+  }
+  if ('practiceReviewed' in data) {
+    save('practice/reviewed', '1');
+    resume();
+    return;
+  }
   if ('term' in data) {
     query=data.term; resultLimit=25; mode='coverage'; render();
     document.querySelector('#book-search').focus(); return;

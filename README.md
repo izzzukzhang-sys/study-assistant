@@ -11,6 +11,8 @@ Open [the study desk](index.html) in Chrome and choose **Open textbook PDF**. Th
 
 The original 2027 CFA Level I SchweserNotes Book 1 also has two hand-mapped goals, money-weighted return and dividend yield in valuation. Their prerequisite routes supplement the full-book index. Before the first import, the desk previews these worked routes.
 
+On the discounting passage in the money-weighted return route, the pilot offers two original keyed questions. A missed answer shows the calculation and offers a fresh variant. Two correct applications pause repetition. A later browser session offers a fresh project question before the NPV passage, when NPV is next. A miss brings the discounting review forward and preserves earlier practice and reading progress. Practice results stay in this browser.
+
 ## Local processing
 
 Mozilla PDF.js extracts selectable text, bookmarks and font information. The desk builds page-grounded links from emphasized terms and section titles. It does not upload the PDF or use an LLM. A PDF with image-only pages needs a selectable OCR text layer for those pages to be searchable. Page references use one-based PDF page numbers.
