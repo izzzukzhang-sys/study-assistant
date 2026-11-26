@@ -19,6 +19,19 @@ const Practice = (() => {
     }
   ];
 
+  function parseAttempts(raw) {
+    if (typeof raw !== 'string') return [];
+    let attempts;
+    try { attempts = JSON.parse(raw); }
+    catch { return []; }
+    if (!Array.isArray(attempts)) return [];
+    return attempts.filter(attempt => attempt && typeof attempt === 'object' && !Array.isArray(attempt) &&
+      questions.some(question => question.id === attempt.id) &&
+      typeof attempt.correct === 'boolean' && typeof attempt.unaided === 'boolean' &&
+      typeof attempt.session === 'string' && attempt.session.trim().length > 0 &&
+      Number.isSafeInteger(attempt.time) && attempt.time >= 0 && typeof attempt.explanation === 'string');
+  }
+
   function questionFor(question, attempts) {
     const version = attempts.filter(attempt => attempt.id === question.id).length;
     if (!version) return question;
@@ -35,23 +48,27 @@ const Practice = (() => {
     return {...question, ...variant};
   }
 
-  function progress(attempts, session) {
-    const successes = questions.slice(0, 2).filter(question =>
-      attempts.some(attempt => attempt.id === question.id && attempt.correct && attempt.unaided)
+  function plan(attempts, session, reviewed = new Set()) {
+    const successes = questions.slice(0, 2).map(question =>
+      attempts.findIndex(attempt => attempt.id === question.id && attempt.correct && attempt.unaided)
     );
-    if (successes.length < 2) {
-      return {question: questionFor(questions.find(question => !successes.includes(question)), attempts)};
+    const missing = successes.indexOf(-1);
+    if (missing !== -1) {
+      return {phase: 'practice', blocksReading: false, question: questionFor(questions[missing], attempts)};
     }
-    const qualificationIndex = Math.max(...successes.map(question => attempts.findIndex(attempt =>
-      attempt.id === question.id && attempt.correct && attempt.unaided
-    )));
-    const qualified = attempts[qualificationIndex];
-    const delayed = attempts.find(attempt => attempt.id === questions[2].id);
-    if (delayed) return {qualified: true, delayed};
-    return {qualified: true, question: Number(session.split('-')[0]) > qualified.time ? questions[2] : null};
+    const qualificationIndex = Math.max(...successes);
+    const delayed = attempts.find((attempt, index) => index > qualificationIndex && attempt.id === questions[2].id);
+    if (delayed) {
+      return delayed.correct || reviewed.has(delayed.eventId || '1')
+        ? {phase: 'ready', blocksReading: false, delayed}
+        : {phase: 'review', blocksReading: true, delayed};
+    }
+    return Number(session.split('-')[0]) > attempts[qualificationIndex].time
+      ? {phase: 'check', blocksReading: true, question: questions[2]}
+      : {phase: 'paused', blocksReading: false};
   }
 
-  return {progress};
+  return {plan,parseAttempts};
 })();
 
 if (typeof module !== 'undefined') module.exports = Practice;

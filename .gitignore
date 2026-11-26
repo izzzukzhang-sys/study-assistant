@@ -1,0 +1,7 @@
+node_modules/
+debug.log
+.agents/skills/
+.scratch/pstack-*.json
+.audit/
+/textbooks/
+/notebooks/

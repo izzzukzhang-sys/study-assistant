@@ -75,6 +75,35 @@ const Study = (() => {
     }
   };
 
+  const readingSummaries = {
+    1: 'Calculate investment returns from price changes and income, then compare ways to measure and annualize them.',
+    2: 'Identify major financial instruments and indicators, and compare historical long-term returns across asset classes.',
+    3: 'Compare time-weighted and money-weighted returns and see how market indexes provide performance benchmarks.',
+    4: 'Discount and compound cash flows to value investments, infer returns, and combine payments at a common date.',
+    5: 'Describe asset returns with measures of center, dispersion, skewness, kurtosis, covariance, and correlation.',
+    6: 'Use probability distributions to model returns, calculate expected values, and update probabilities when new information arrives.',
+    7: 'Use samples to estimate population values, construct confidence intervals, and test hypotheses with parametric and nonparametric methods.',
+    8: 'Calculate portfolio return and risk, explain diversification and the efficient frontier, and apply the capital asset pricing model.',
+    9: 'Model possible asset prices and returns using historical simulation, bootstrap resampling, and Monte Carlo simulation.',
+    10: 'Fit a simple linear regression, evaluate its fit, make predictions, and estimate market sensitivity for the capital asset pricing model.',
+    11: 'Explore how financial analysts use data science and machine learning to work with large or complex datasets.',
+    12: 'Explain when firms break even or shut down, how scale affects costs, and how market structure shapes pricing decisions.',
+    13: 'Identify phases of the business cycle and use economic indicators to interpret changes in activity.',
+    14: 'Explain how governments use spending and taxation to affect the economy and what constrains their fiscal decisions.',
+    15: 'Explain how central banks use monetary policy tools and assess how policy decisions reach the economy and financial markets.',
+    16: 'Examine how countries cooperate or compete and how geopolitical risks can affect investments.',
+    17: 'Explain why countries trade, how trade restrictions affect the gains, and how trade agreements shape economic integration.',
+    18: 'Describe how the foreign exchange market works and how policy choices affect exchange rates and capital flows.',
+    19: 'Interpret currency quotes, calculate cross rates and forward rates, and express forward premiums or discounts.',
+    20: 'Compare forms of business organization, corporate ownership, and their implications for investors.',
+    21: 'Compare the claims and incentives of lenders, shareholders, and other stakeholders, and consider relevant ESG factors.',
+    22: 'Identify conflicts of interest within companies and explain how governance practices manage those conflicts and their risks.',
+    23: 'Assess short-term liquidity with working-capital measures and the cash conversion cycle, and compare liquidity management choices.',
+    24: 'Evaluate investments using NPV and IRR, then examine capital allocation principles and the value of real options.',
+    25: 'Calculate the weighted-average cost of capital and explain how financing choices affect a company’s capital structure.',
+    26: 'Compare how business models define what a firm offers, whom it serves, how it delivers, and how it earns a profit.'
+  };
+
   function planFor(goalId, startId, book = {goals, passages}) {
     const goal = book.goals[goalId];
     if (goal.sections) return goal.sections.slice(goal.starts[startId].offset);
@@ -94,7 +123,7 @@ const Study = (() => {
     const {page, end} = source[id];
     return end && end > page ? 'pp. ' + page + '–' + end : 'p. ' + page;
   }
-  return { passages, goals, connections, planFor, pageLabel };
+  return { passages, goals, connections, readingSummaries, planFor, pageLabel };
 })();
 
 if (typeof module !== 'undefined') module.exports = Study;

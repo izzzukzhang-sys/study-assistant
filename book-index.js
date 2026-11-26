@@ -1,7 +1,7 @@
 'use strict';
 
 const BookIndex = (() => {
-  const version = 1;
+  const version = 3;
   const clean = text => text.replace(/\s+/g, ' ').trim();
   const generic = /^(?:learning outcome|los\b|module\b|chapter\b|reading\b|figure\b|table\b|answer\b|example\b|professor|question\b|key concept|contents\b|solution\b|appendix\b|note\b)/i;
 
@@ -39,6 +39,11 @@ const BookIndex = (() => {
   }
 
   function makeSections(pages, outline) {
+    const lastPageBefore = next => {
+      if (!next) return pages.length;
+      const heading = headingSpan(pages[next.page-1],{name:next.title});
+      return next.page - (heading?.start > 0 ? 0 : 1);
+    };
     let groups = outline.filter(g => g.page >= 1 && g.page <= pages.length).sort((a,b) => a.page-b.page);
     if (!groups.length) {
       groups = pages.flatMap((p,i) => {
@@ -51,32 +56,43 @@ const BookIndex = (() => {
     }
     if (groups[0].page > 1) groups.unshift({title:'Opening pages',page:1,children:[]});
     return groups.map((group,i) => {
-      const last = Math.max(group.page, (groups[i+1]?.page ?? pages.length+1)-1);
-      const starts = group.children.filter(c => c.page >= group.page && c.page <= last).sort((a,b) => a.page-b.page);
+      const childLimit = Math.max(group.page, (groups[i+1]?.page ?? pages.length+1)-1);
+      const last = Math.max(group.page,lastPageBefore(groups[i+1]));
+      const starts = group.children.filter(c => c.page >= group.page && c.page <= childLimit).sort((a,b) => a.page-b.page);
       if (!starts.length || starts[0].page > group.page) starts.unshift({title:group.title,page:group.page});
       return {title:group.title, page:group.page, end:last, sections:starts.map((s,j) => ({
-        id:'section-' + i + '-' + j, name:s.title, page:s.page, end:Math.max(s.page,(starts[j+1]?.page ?? last+1)-1)
+        id:'section-' + i + '-' + j, name:s.title, page:s.page,
+        end:Math.max(s.page,starts[j+1] ? lastPageBefore(starts[j+1]) : last)
       }))};
     });
   }
 
-  function excerpt(text, term, max=260, position=term ? text.toLowerCase().indexOf(term.toLowerCase()) : 0) {
+  function literalPattern(term) {
+    return new RegExp(term.replace(/[\\^$.*+?()[\]{}|]/g,'\\$&'),'giu');
+  }
+
+  function excerpt(text, term, max=260, position=term ? literalPattern(term).exec(text)?.index ?? -1 : 0) {
     let start = Math.max(0,position-55);
     if (start > 0 && text[start-1] !== ' ') start = text.indexOf(' ', start) + 1 || start;
     return (start ? '…' : '') + text.slice(start,start+max).trim() + (start+max < text.length ? '…' : '');
   }
 
   function search(pages, query, explanationsFirst) {
-    const term=query.trim().toLowerCase();
+    const term=clean(query), lowerTerm=term.toLowerCase();
     if (!term) return [];
+    const pattern=literalPattern(term);
     const results=[];
     for (const [i,page] of pages.entries()) {
-      const lower=page.text.toLowerCase(), first=lower.indexOf(term);
-      if (first<0) continue;
-      let position=first, rank=page.terms.includes(term)?1:2;
-      for (let at=first; at>=0; at=lower.indexOf(term,at+term.length)) {
-        if (/^\s+(?:(?:is|are)\s+(?:defined as|the|a|an)\b|refers? to\b|means\b)/.test(lower.slice(at+term.length,at+term.length+40))) {
-          rank=0; position=at; break;
+      const matches=page.text.matchAll(pattern), first=matches.next().value;
+      if (!first) continue;
+      let position=first.index, rank=page.terms.includes(lowerTerm)?1:2;
+      const headings=page.headings.filter(heading => clean(heading).toLowerCase()===lowerTerm ||
+        /^(?:chapter|module|reading|part|unit)\s+[\dIVX]+\b/i.test(heading))
+        .map(name=>headingSpan(page,{name})).filter(Boolean);
+      for (let match=first; match; match=matches.next().value) {
+        const start=headings.reduce((latest,heading)=>heading.end<=match.index ? Math.max(latest,heading.end) : latest,0);
+        if (definitionAt(page.text.slice(start),match.index-start,match[0].length)) {
+          rank=0; position=match.index; break;
         }
       }
       results.push({page:i+1,rank,position});
@@ -84,7 +100,7 @@ const BookIndex = (() => {
     return explanationsFirst ? results.sort((a,b)=>a.rank-b.rank || a.page-b.page) : results;
   }
 
-  function mapConnections(pages, groups) {
+  function termPatterns(pages, groups) {
     const vocabulary = new Set(pages.flatMap(p => p.terms));
     for (const g of groups) {
       for (const s of g.sections) {
@@ -93,30 +109,27 @@ const BookIndex = (() => {
         if (term && !/^pages? \d|^opening pages$/i.test(term)) vocabulary.add(term.toLowerCase());
       }
     }
-    if (!vocabulary.size) return [];
     const escape = t => t.replace(/[\\^$.*+?()[\]{}|]/g,'\\$&');
     const words = [...vocabulary].sort((a,b) => b.length-a.length);
     const patterns = [];
     for (let i=0; i<words.length; i+=400) {
       patterns.push(new RegExp('(?<![\\p{L}\\p{N}])(?:'+words.slice(i,i+400).map(escape).join('|')+')(?![\\p{L}\\p{N}])','giu'));
     }
-    const locations = new Map();
-    for (const [gi,group] of groups.entries()) {
-      for (const section of group.sections) {
-        if (/^(?:index|contents|formulas|appendices|topic quiz|learning outcome statements)\b/i.test(group.title) ||
-            /^(?:answer key|key concepts|topic quiz)\b/i.test(section.name)) continue;
-        const found = new Set();
-        for (let n=section.page; n<=section.end; n++) {
-          for (const pattern of patterns) {
-            for (const match of pages[n-1].text.matchAll(pattern)) {
-              const term=match[0].toLowerCase();
-              if (found.has(term)) continue;
-              found.add(term);
-              if (!locations.has(term)) locations.set(term,[]);
-              locations.get(term).push({id:section.id,group:gi,page:n});
-            }
-          }
-        }
+    return patterns;
+  }
+
+  function mapConnections(pages, groups) {
+    const locations = new Map(), seen = new Map();
+    for (const {section,group,groupIndex,page,occurrences} of passageSources(pages,groups)) {
+      if (/^(?:index|contents|formulas|appendices|topic quiz|learning outcome statements)\b/i.test(group.title) ||
+          /^(?:answer key|key concepts|topic quiz)\b/i.test(section.name)) continue;
+      if (!seen.has(section.id)) seen.set(section.id,new Set());
+      const found = seen.get(section.id);
+      for (const {term,position} of occurrences) {
+        if (found.has(term)) continue;
+        found.add(term);
+        if (!locations.has(term)) locations.set(term,[]);
+        locations.get(term).push({id:section.id,group:groupIndex,page,position});
       }
     }
     const pairs = new Map();
@@ -140,30 +153,251 @@ const BookIndex = (() => {
       counts.set(first.id,(counts.get(first.id)||0)+1);
       counts.set(second.id,(counts.get(second.id)||0)+1);
       links.push({from:first.id,to:second.id,label:'shares “'+term+'” with',term,
-        fromPage:first.page,toPage:second.page,reason:'Both passages use “'+term+'”. Compare how they use it in context.'});
+        fromPage:first.page,fromPosition:first.position,toPage:second.page,toPosition:second.position,
+        reason:'Both passages use “'+term+'”. Compare how they use it in context.'});
     }
     return links;
   }
 
+  const explanationCache = new WeakMap();
+  const referenceSection = /^(?:index|(?:table of )?contents|answer(?:s| key)?|solutions?|topic quiz|practice (?:questions|problems)|learning outcome statements|references|bibliography)\b/i;
+  function definitionAt(text, position, termLength, includeLocalExplanation=false) {
+    const after = text.slice(position + termLength);
+    const definition = /^\s+(?:(?:is|are)\s+(?:defined\s+as|the|an?)\s+|refers?\s+to\s+|means\s+)(?!not\b|never\b|no\b)\S/iu.test(after);
+    const localExplanation = includeLocalExplanation && /^\s+measures\s+[^.!?;\n]+\s+and\s+(?:is|are)\s+(?:the|an?)\s+\S/iu.test(after);
+    if (!definition && !localExplanation) return false;
+    // The whole term must be the subject, not the tail of "expected value" or a question.
+    const before = text.slice(0,position).split(/[.!?;\n]/).at(-1);
+    if (!/^[\s•▪◦]*(?:(?:the|an?)\s+)?["“']?$/iu.test(before)) return false;
+    const sentence = after.match(/^[^.!?;\n]*[.!?;\n]?/)[0];
+    return !/\?|\b(?:false|incorrect|wrong|untrue|disputed)\b|\bnot\s+(?:true|correct)\b/iu.test(sentence);
+  }
+
+  function termOccurrences(text, patterns) {
+    const matches = patterns.flatMap(pattern => [...text.matchAll(pattern)])
+      .sort((a,b) => a.index-b.index || b[0].length-a[0].length);
+    let end = 0;
+    return matches.filter(match => {
+      if (match.index < end) return false;
+      end = match.index + match[0].length;
+      return true;
+    }).map(match => ({term:match[0].toLowerCase(), position:match.index, length:match[0].length}));
+  }
+
+  function genericQuantityUse(page, {term,position,length}) {
+    if (/\s/.test(term) || page.terms.includes(term)) return false;
+    // An ordinary quantity phrase alone is weak evidence of the term's technical sense.
+    return /\b(?:a|an)\s+$/iu.test(page.text.slice(0,position)) &&
+      /^\s+of\b/iu.test(page.text.slice(position+length));
+  }
+
+  function headingSpan(page, section) {
+    const title = clean(section.name), escaped = title.replace(/[\\^$.*+?()[\]{}|]/g,'\\$&');
+    const matches = [...page.text.matchAll(new RegExp('(?<![\\p{L}\\p{N}])'+escaped+'(?![\\p{L}\\p{N}])','giu'))];
+    const declared = page.headings.some(heading => clean(heading).toLowerCase() === title.toLowerCase());
+    const spans = matches.flatMap(match => {
+      const before = page.text.slice(0,match.index), after = page.text.slice(match.index+match[0].length);
+      const boundary = /(?:^|[.!?]\s+)\s*$/.test(before);
+      const numbered = before.match(/(?:^|\s)((?:\d+(?:\.\d+)*|(?:chapter|module|reading|part|unit)\s+[\d.IVX]+)\s*)$/i);
+      const numberedTitle = /^(?:(?:chapter|module|reading|part|unit)\s+)?\d+(?:\.\d+)*\b/i.test(title);
+      if (!(declared && (matches.length === 1 || match.index === 0)) && !numbered &&
+          !(boundary && (numberedTitle || /^\s*[:–—-]/.test(after)))) return [];
+      const end = match.index+match[0].length+after.match(/^\s*[:–—-]?\s*/)[0].length;
+      return [{start:match.index-(numbered?.[1].length || 0),end}];
+    });
+    return spans.length === 1 ? spans[0] : null;
+  }
+
+  function passageRanges(page, number, entries) {
+    const owners = entries.filter(({section}) => section.page<=number && section.end>=number);
+    const boundaries = owners.map(entry => ({...entry, heading:entry.section.page===number
+      ? headingSpan(page,entry.section) : {start:0,end:0}}));
+    // Page-only bookmarks cannot establish ownership when their heading boundaries are missing.
+    if (owners.length > 1 && boundaries.some((entry,i) => !entry.heading ||
+        (i && entry.heading.start <= boundaries[i-1].heading.start))) return [];
+    return boundaries.map((entry,i) => {
+      const next = boundaries[i+1];
+      let end = next?.heading.start ?? page.text.length;
+      if (next && next.group !== entry.group && next.group.page === number) {
+        const chapter = headingSpan(page,{name:next.group.title});
+        if (chapter) end = Math.min(end,chapter.start);
+      }
+      return {...entry, start:entry.heading?.start || 0, bodyStart:entry.heading?.end || 0, end};
+    });
+  }
+
+  function sectionEntries(groups) {
+    return groups.flatMap((group,groupIndex) => group.sections.map(section => ({section,group,groupIndex})));
+  }
+
+  function chapterSummary(index, group, curated) {
+    const reading = group.title.match(/^Reading (\d+)\b/i)?.[1];
+    if (reading && curated?.[reading]) return curated[reading];
+    if (/^(?:opening pages|contents|learning outcome|topic quiz|formulas|appendices|index)\b/i.test(group.title)) return '';
+    const topics = [...new Set(group.sections.filter(section => section.name !== group.title)
+      .map(section => clean(section.name.replace(/^(?:module|chapter|reading|unit)\s+[\d.IVX]+\s*[:–—-]?\s*/i,'')))
+      .filter(topic => topic && !generic.test(topic)))].slice(0,3);
+    if (topics.length) return 'This chapter covers ' + new Intl.ListFormat('en').format(topics) + '.';
+    const entries = sectionEntries(index.groups);
+    const sentences = new Intl.Segmenter(undefined,{granularity:'sentence'});
+    for (let n=group.page; n<=Math.min(group.end,group.page+2); n++) {
+      const page = index.pages[n-1];
+      for (const range of passageRanges(page,n,entries)) {
+        if (range.group !== group) continue;
+        for (const {segment} of sentences.segment(page.text.slice(range.bodyStart,range.end))) {
+          const line = clean(segment);
+          if (line.length >= 15 && line.length <= 240 && /[.!?。！？]$/.test(line) && !generic.test(line)) return line;
+        }
+      }
+    }
+    return '';
+  }
+
+  function chapterExcerpts(index, group) {
+    const entries = sectionEntries(index.groups);
+    const pages = [];
+    for (let page = group.page; page <= group.end; page++) {
+      const record = index.pages[page-1];
+      const shared = index.groups.some(other => other !== group && other.page <= page && other.end >= page);
+      const ranges = shared ? passageRanges(record,page,entries).filter(range => range.group === group) :
+        [{start:0, end:record.text.length}];
+      for (const {start,end} of ranges) {
+        const text = record.text.slice(start,end).trim();
+        if (text) pages.push({page,text});
+      }
+    }
+    return pages;
+  }
+
+  function sectionAt(index, page, position) {
+    const record = index.pages[page-1];
+    if (!record || !Number.isInteger(page) || !Number.isInteger(position) || position < 0 || position >= record.text.length) return null;
+    return passageRanges(record,page,sectionEntries(index.groups))
+      .find(({start,end}) => position >= start && position < end)?.section || null;
+  }
+
+  function* passageSources(pages, groups, sectionPageLimit=Infinity) {
+    const patterns = termPatterns(pages,groups);
+    const entries = sectionEntries(groups);
+    for (const [i,record] of pages.entries()) {
+      const page = i+1, ranges = passageRanges(record,page,entries)
+        .filter(({section}) => page-section.page < sectionPageLimit);
+      if (!ranges.length) continue;
+      const occurrences = termOccurrences(record.text,patterns);
+      for (const range of ranges) {
+        yield {...range, record, page, occurrences:occurrences.filter(({position,length}) =>
+          position >= range.start && position+length <= range.end)};
+      }
+    }
+  }
+
+  function explanationEvidence(index) {
+    const sections = new Map(), definitions = new Map();
+    for (const {section,group,page,record,bodyStart,end,occurrences} of passageSources(index.pages,index.groups)) {
+      if (referenceSection.test(group.title) || referenceSection.test(section.name)) continue;
+      if (!sections.has(section.id)) sections.set(section.id,{section,uses:new Map()});
+      const {uses} = sections.get(section.id), text = record.text.slice(bodyStart,end);
+      for (const occurrence of occurrences) {
+        const {term,position,length} = occurrence;
+        if (position < bodyStart || genericQuantityUse(record,occurrence)) continue;
+        if (!uses.has(term)) uses.set(term, {page, position, defined:false, explained:false});
+        const use = uses.get(term);
+        const definition = definitionAt(text,position-bodyStart,length);
+        if (definition || definitionAt(text,position-bodyStart,length,true)) use.explained = true;
+        if (use.defined || !definition) continue;
+        use.defined = true;
+        if (!definitions.has(term)) definitions.set(term, []);
+        definitions.get(term).push({id:section.id,page,position});
+      }
+    }
+    return {sections, definitions, suggestions:new Map()};
+  }
+
+  function evidenceFor(index) {
+    if (!explanationCache.has(index)) explanationCache.set(index, explanationEvidence(index));
+    return explanationCache.get(index);
+  }
+
+  function vocabulary(index) {
+    const {sections,definitions} = evidenceFor(index);
+    const terms = new Map();
+    for (const [id,{uses}] of sections) {
+      for (const [term,{page,position}] of uses) {
+        if (!terms.has(term)) terms.set(term,{term,definition:definitions.get(term)?.[0],uses:[]});
+        terms.get(term).uses.push({id,page,position});
+      }
+    }
+
+    function related(term) {
+      const uses = terms.get(term)?.uses || [];
+      const matches = new Map();
+      for (const use of uses) {
+        for (const [neighbor,where] of sections.get(use.id).uses) {
+          if (neighbor === term) continue;
+          if (!matches.has(neighbor)) matches.set(neighbor,{term:neighbor,count:0,samePage:false});
+          const match=matches.get(neighbor);
+          match.count++;
+          if (!match.from || (!match.samePage && use.page === where.page)) {
+            match.from=use;
+            match.to={id:use.id,page:where.page,position:where.position};
+            match.samePage=use.page === where.page;
+          }
+        }
+      }
+      return [...matches.values()].map(match => ({...match,
+        score:match.count/(uses.length+terms.get(match.term).uses.length-match.count)}))
+        .sort((a,b)=>b.score-a.score || Number(b.samePage)-Number(a.samePage) || a.term.localeCompare(b.term));
+    }
+
+    return {terms,related};
+  }
+
+  function suggestExplanations(index, sectionId) {
+    const {sections, definitions, suggestions} = evidenceFor(index);
+    if (!sections.has(sectionId)) return [];
+    if (suggestions.has(sectionId)) return suggestions.get(sectionId);
+    const {section, uses} = sections.get(sectionId), candidates = [];
+    for (const [term, use] of uses) {
+      if (use.explained) continue;
+      const elsewhere = (definitions.get(term) || [])
+        .filter(d => d.id !== section.id)
+        .sort((a,b) => Math.abs(a.page-use.page)-Math.abs(b.page-use.page) || a.page-b.page || a.position-b.position);
+      const definition = elsewhere[0];
+      if (!definition) continue;
+      candidates.push({term, fromPage:use.page, fromPosition:use.position,
+        toPage:definition.page, toPosition:definition.position, to:definition.id,
+        reason:'This section uses “'+term+'” on PDF page '+use.page+'. PDF page '+definition.page+
+          ' uses definition wording for the same term and may help explain it.'});
+    }
+    candidates.sort((a,b) => a.fromPage-b.fromPage || a.fromPosition-b.fromPosition || a.term.localeCompare(b.term));
+    const result = candidates.slice(0,3);
+    suggestions.set(sectionId, result);
+    return result;
+  }
+
   function catalog(index, curated) {
     const passages={...(curated?.passages || {})}, goals={...(curated?.goals || {})};
+    const previews = new Map();
+    for (const {section,page,record,start,end,occurrences} of passageSources(index.pages,index.groups,3)) {
+      if (!previews.has(section.id)) previews.set(section.id,{task:'',terms:new Set()});
+      const preview = previews.get(section.id);
+      if (page === section.page) preview.task=excerpt(record.text.slice(start,end),'',330);
+      const present = new Set(occurrences.map(({term})=>term));
+      for (const term of record.terms) if (present.has(term)) preview.terms.add(term);
+    }
     for (const [i,g] of index.groups.entries()) {
       const ids=g.sections.map(s=>s.id);
       const starts={begin:{label:'Start at the beginning',offset:0}};
       for (const [j,s] of g.sections.entries()) {
         if (j) starts['at-'+j]={label:'Start at '+s.name,offset:j};
-        const first=index.pages[s.page-1];
-        const heading=s.name.match(/^(?:module|reading|chapter)\s+\d+(?:\.\d+)?\b/i)?.[0] || s.name;
-        const at=first.text.toLowerCase().indexOf(heading.toLowerCase());
-        const terms=new Set(), last=Math.min(s.end,s.page+2);
-        for (let n=s.page;n<=last;n++) for (const term of index.pages[n-1].terms) terms.add(term);
-        passages[s.id]={...s,source:true,reading:g.title,terms:[...terms].slice(0,8),task:excerpt(first.text.slice(Math.max(at,0)),'',330) || 'This page has no extractable text. Open the PDF to read it.',
+        const preview=previews.get(s.id);
+        passages[s.id]={...s,source:true,reading:g.title,terms:[...(preview?.terms || [])].slice(0,8),task:preview?.task || 'Open the PDF to read this section.',
           why:'This section belongs to '+g.title+' and begins on PDF page '+s.page+'.',requires:[]};
       }
       goals['group-'+i]={name:g.title,target:ids[0],sections:ids,starts};
     }
     return {passages,goals,connections:[...(curated?.connections || []),...index.links]};
   }
-  return {version,pageRecord,makeSections,excerpt,search,mapConnections,catalog};
+  return {version,pageRecord,makeSections,chapterSummary,chapterExcerpts,excerpt,search,sectionAt,mapConnections,vocabulary,suggestExplanations,catalog};
 })();
 if (typeof module !== 'undefined') module.exports = BookIndex;

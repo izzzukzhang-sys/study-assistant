@@ -1,0 +1,19 @@
+{
+  "name": "textbook-study-assistant",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An offline, browser-based textbook study desk",
+  "scripts": {
+    "start": "node desk-server.cjs",
+    "test": "node --test study.test.cjs tests/practice.test.cjs tests/practice-retention.test.cjs tests/search.test.cjs tests/learning-store.test.cjs tests/passage-ownership.test.cjs tests/text-extraction.test.cjs tests/notebook.test.cjs",
+    "test:browser": "node --test tests/generic-book.browser.cjs tests/storage.browser.cjs tests/book-source.browser.cjs tests/workspace.browser.cjs tests/learning-store.browser.cjs tests/passage-ownership.browser.cjs tests/navigation-continuity.browser.cjs tests/pdf-lifecycle.browser.cjs tests/text-extraction.browser.cjs tests/notebook.browser.cjs",
+    "test:cfa": "node --test tests/browser.cjs tests/practice-recovery.browser.cjs tests/practice-concurrency.browser.cjs tests/notebook-cfa.browser.cjs",
+    "test:all": "npm test && npm run test:browser && npm run test:cfa"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "playwright": "1.61.1"
+  }
+}

@@ -1,0 +1,302 @@
+'use strict';
+
+const NotebookView = (() => {
+  const tiers = {core:'Core concepts', support:'Supporting notes', index:'Source index', pending:'Needs review', personal:'Personal notes'};
+  const singular = {core:'Core concept', support:'Supporting note', index:'Source index', pending:'Needs review', personal:'Personal note'};
+  const depthLabels = {brief:'Brief definition', explain:'Explanation', worked:'Worked explanation'};
+  const origins = {local:'Local extraction', model:'GPT extraction', personal:'Your concept'};
+  const relationLabels = {prerequisiteFor:'Prerequisite for', supports:'Supports', conditionFor:'Condition for'};
+  const pageSize = 35;
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[char]);
+  const tierOf = entry => entry.origin === 'personal' ? 'personal' : entry.tier;
+  const scoreText = score => Number.isFinite(score) ? String(Number(score.toFixed(1))) : '—';
+  const priority = entry => Math.min(100, (entry.importance || 0) + (entry.boost || 0));
+  const sortEntries = (a,b) => Number(Boolean(b.pinned))-Number(Boolean(a.pinned)) || priority(b)-priority(a) || a.title.localeCompare(b.title);
+  const normalize = text => String(text || '').trim().toLowerCase();
+
+  function create({root, getState, onAction, sourceLink}) {
+    const shell = document.createElement('section');
+    shell.className = 'nb-shell';
+    shell.setAttribute('aria-label','Book notebook');
+    let query = '', filter = '', selected = '', limit = pageSize, panel = '';
+    let editor = '', showAnswer = true, notice = '', failed = false;
+    let nameDraft = '', newTextDraft = '', goalDraft = '';
+    const explanationDrafts = new Map(), ideaDrafts = new Map(), openDetails = new Set(), saving = new Set();
+    let state, entries, byId, byTitle, incoming;
+
+    function data() {
+      state = getState();
+      entries = [...state.entries].sort(sortEntries);
+      byId = new Map(entries.map(entry => [entry.id, entry]));
+      byTitle = new Map();
+      incoming = new Map();
+      for (const entry of entries) {
+        for (const name of [entry.title, ...(entry.aliases || [])]) {
+          const key = normalize(name);
+          const matches = byTitle.get(key) || [];
+          matches.push(entry);
+          byTitle.set(key,matches);
+        }
+        for (const rel of entry.relations || []) {
+          const key = normalize(rel.target);
+          const matches = incoming.get(key) || [];
+          matches.push({entry, rel});
+          incoming.set(key,matches);
+        }
+      }
+    }
+    function visible() {
+      const find = normalize(query);
+      return entries.filter(entry => (!filter || tierOf(entry) === filter || (filter === 'pinned' && entry.pinned)) &&
+        (!find || [entry.title, ...(entry.aliases || []), entry.explanation, ...(entry.ideas || [])].some(text=>normalize(text).includes(find))));
+    }
+    function link(page, label) {
+      if (!Number.isInteger(page) || page < 1) return '';
+      const url = sourceLink(page);
+      if (!url || !/^(blob:|https?:|file:|#page=)/i.test(url)) return '';
+      return '<a target="_blank" rel="noopener" href="'+esc(url)+'">'+esc(label || 'PDF p. '+page)+'</a>';
+    }
+    function details(key, label, body) {
+      return '<details class="nb-details" data-nb-open="'+esc(key)+'"'+(openDetails.has(key)?' open':'')+'><summary>'+esc(label)+'</summary>'+body+'</details>';
+    }
+    function catalog(items) {
+      if (!items.length) return '<p class="nb-empty">'+(entries.length?'No matching concepts.':'This book has no concepts yet.')+'</p>';
+      return '<ul class="nb-list">'+items.slice(0,limit).map(entry=>{
+        const active = entry.id===selected;
+        return '<li><button type="button" data-nb-select="'+esc(entry.id)+'" aria-pressed="'+active+'">'+
+          '<span class="nb-list-title">'+(entry.pinned?'<span aria-label="Pinned" title="Pinned">★ </span>':'')+esc(entry.title)+'</span>'+
+          '<small>'+esc(singular[tierOf(entry)] || 'Concept')+'</small></button></li>';
+      }).join('')+'</ul>'+(items.length>limit?'<button type="button" class="text-action nb-more" data-nb-action="more">Show more concepts</button>':'');
+    }
+    function header() {
+      return '<header class="nb-head"><h1>Book notebook</h1><div class="nb-tools">'+
+        tool('new','Add concept','primary')+tool('file','Notebook file')+'</div></header>'+
+        (panel==='new' ? '<form class="nb-box nb-form" data-nb-form="add"><h2>Add concept</h2>'+
+          '<label>Concept name<input name="name" required maxlength="300" value="'+esc(nameDraft)+'"></label>'+
+          '<label>First explanation<textarea name="newText" required rows="4">'+esc(newTextDraft)+'</textarea></label>'+formButtons('Save concept','add')+'</form>' :
+         panel==='file' ? '<div class="nb-box nb-file">'+tool('export','Export notebook')+(selected?tool('context','Export concept for chat'):'')+'<label class="secondary nb-file-picker">Import notebook<input aria-label="Import notebook" type="file" accept=".json,application/json" data-nb-import></label></div>' : '');
+    }
+    function tool(action,label,kind='secondary') {
+      return '<button type="button" class="'+kind+'" data-nb-action="'+action+'">'+esc(label)+'</button>';
+    }
+    function formButtons(save, action) {
+      return '<div class="nb-buttons"><button type="submit" class="primary"'+(saving.has(action)?' disabled':'')+'>'+save+'</button>'+tool('close','Cancel')+'</div>';
+    }
+    function navigator(items) {
+      return '<aside class="nb-nav" aria-label="Notebook concepts"><label class="nb-field">Find a concept<input name="search" type="search" value="'+esc(query)+'"></label>'+
+        '<label class="nb-field">Show<select name="tier"><option value="">All concepts</option>'+
+        Object.entries({...tiers,pinned:'Pinned'}).map(([key,name])=>'<option value="'+key+'"'+(filter===key?' selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label>'+
+        '<div class="nb-count" id="nb-count">'+items.length+' '+(items.length===1?'concept':'concepts')+'</div><div id="nb-list">'+catalog(items)+'</div></aside>';
+    }
+    function citations(entry) {
+      return (entry.evidence || []).filter(item=>item.quote).map(item=>
+        '<blockquote>'+esc(item.quote)+'<footer>'+link(item.page)+'</footer></blockquote>').join('');
+    }
+    function grades(label, dimensions, values) {
+      if (!Array.isArray(values) || !values.length) return '';
+      return '<h4>'+label+'</h4><dl class="nb-grades">'+dimensions.map((dim,i)=>{
+        const grade = values[i];
+        if (!grade) return '';
+        return '<div><dt>'+esc(dim.label)+' <small>'+dim.weight+'%</small></dt><dd><b>'+
+          (grade.grade===null?'Not assessed':esc(grade.grade)+' / 3')+'</b> '+esc(grade.reason)+
+          (grade.quote?'<blockquote>'+esc(grade.quote)+'<footer>'+link(grade.page)+'</footer></blockquote>':'')+'</dd></div>';
+      }).join('')+'</dl>';
+    }
+    function related(entry) {
+      const lines=(entry.relations || []).map(rel=>{
+        const named = byTitle.get(normalize(rel.target)) || [];
+        const matches = named.filter(note=>note.groupIndex===entry.groupIndex);
+        const target = matches.length===1 ? matches[0] : (named.length===1 ? named[0] : null);
+        return '<li>'+esc(relationLabels[rel.type] || 'Related to')+' '+
+          (target && target.id!==entry.id?jump(target):esc(rel.target))+
+          (rel.reason?'<p>'+esc(rel.reason)+'</p>':'')+(rel.page?link(rel.page):'')+'</li>';
+      });
+      const neighbors = new Map();
+      for (const name of [entry.title,...(entry.aliases || [])]) {
+        for (const item of incoming.get(normalize(name)) || []) {
+          if (item.entry.id!==entry.id && (item.entry.groupIndex===entry.groupIndex || byTitle.get(normalize(name))?.length===1)) neighbors.set(item.entry.id,item);
+        }
+      }
+      for (const {entry:neighbor,rel} of neighbors.values()) {
+        lines.push('<li>'+esc(rel.type==='prerequisiteFor'?'Builds on':rel.type==='conditionFor'?'Condition':'Supported by')+' '+jump(neighbor)+
+          (rel.reason?'<p>'+esc(rel.reason)+'</p>':'')+(rel.page?link(rel.page):'')+'</li>');
+      }
+      return lines.length?details('related-'+entry.id,'Related concepts ('+lines.length+')','<ul class="nb-related">'+lines.join('')+'</ul>'):'';
+    }
+    function jump(entry) {
+      return '<button type="button" class="text-action" data-nb-jump="'+esc(entry.id)+'">'+esc(entry.title)+'</button>';
+    }
+    function detail(entry) {
+      if (!entry) return '<article class="nb-detail"><h2>Choose a concept</h2><p class="nb-caption">'+
+        (entries.length?'Select a concept from the notebook.':'Add your first concept.')+'</p></article>';
+      const id = entry.id, edit = editor==='explanation', custom = entry.origin==='personal', pending = entry.tier==='pending';
+      const chapter = state.chapters?.find(ch=>String(ch.id)===String(entry.groupIndex));
+      const edited = entry.generatedExplanation && entry.generatedExplanation !== entry.explanation;
+      const quoteHTML = citations(entry);
+      return '<article class="nb-detail" aria-labelledby="nb-entry-title"><div class="nb-kicker">'+esc(singular[tierOf(entry)] || 'Concept')+
+        (chapter?' <span>·</span> '+esc(chapter.title):'')+'</div>'+
+        '<div class="nb-title"><h2 id="nb-entry-title" tabindex="-1">'+esc(entry.title)+'</h2>'+
+        '<button type="button" class="nb-pin" data-nb-action="pin" aria-pressed="'+Boolean(entry.pinned)+'" aria-label="'+(entry.pinned?'Unpin':'Pin')+' concept">'+(entry.pinned?'★':'☆')+'</button></div>'+
+        '<div class="nb-metrics"><span>'+esc(origins[entry.origin] || entry.origin)+'</span>'+
+        (!custom&&!pending?'<span>Importance <b>'+scoreText(entry.importance)+'</b></span><span>Depth <b>'+scoreText(entry.depth)+'</b> · '+esc(depthLabels[entry.depthLevel] || '')+'</span>':'')+'</div>'+
+        (pending?'<p class="nb-alert">'+esc(entry.reviewReason || 'Source evidence needs review.')+'</p>':'')+
+        (entry.question?'<section class="nb-recall"><h3>Recall</h3><p>'+esc(entry.question)+'</p>'+
+          '<button type="button" class="text-action" data-nb-action="recall" aria-expanded="'+showAnswer+'">'+(showAnswer?'Hide explanation':'Show explanation')+'</button></section>':'')+
+        (showAnswer || !entry.question || edit?'<section class="nb-explanation"><div class="nb-subhead"><h3>Explanation</h3>'+
+          (!edit?tool('edit','Edit explanation','text-action'):'')+'</div>'+
+          (edited?'<small>Personal revision</small>':'')+
+          (edit?'<form data-nb-form="explanation"><label>Your explanation<textarea rows="7" name="explanation" required>'+esc(explanationDrafts.get(id) ?? entry.explanation)+'</textarea></label>'+formButtons('Save explanation','explanation')+'</form>':
+            '<p class="nb-prose">'+esc(entry.explanation || 'Add an explanation in your own words.')+'</p>')+'</section>':'')+
+        (edited && (showAnswer || !entry.question)?details('candidate-'+id,'Extracted explanation','<p class="nb-prose">'+esc(entry.generatedExplanation)+'</p>'+tool('candidate','Edit this version','text-action')):'')+
+        (quoteHTML?details('source-'+id,'Textbook evidence',quoteHTML):'')+
+        related(entry)+
+        (!custom && (entry.importanceGrades?.length || entry.depthGrades?.length)?details('grades-'+id,'Scoring details',
+          grades('Importance',NotebookEngine.importanceDimensions,entry.importanceGrades)+grades('Explanation depth',NotebookEngine.depthDimensions,entry.depthGrades)):'')+
+        '<label class="nb-priority">Study goal relevance<select name="boost"'+(!state.goal?' disabled':'')+'>'+
+          [[0,'No adjustment'],[8,'Helpful · +8'],[15,'Directly relevant · +15']].map(([n,label])=>'<option value="'+n+'"'+((entry.boost || 0)===n?' selected':'')+'>'+label+'</option>').join('')+'</select>'+
+          (!custom&&!pending?'<small>Study priority '+scoreText(priority(entry))+'</small>':'')+'</label>'+
+        '<section class="nb-ideas"><div class="nb-subhead"><h3>My ideas</h3>'+tool('idea','Add idea','text-action')+'</div>'+
+        ((entry.ideas || []).length?'<ul>'+entry.ideas.map(idea=>'<li class="nb-prose">'+esc(idea)+'</li>').join('')+'</ul>':'')+
+        (editor==='idea'?'<form data-nb-form="idea"><label>New idea<textarea name="idea" required rows="3">'+esc(ideaDrafts.get(id) || '')+'</textarea></label>'+formButtons('Save idea','idea')+'</form>':'')+'</section></article>';
+    }
+    function goal() {
+      return '<div class="nb-goal">'+(panel==='goal'?'<form data-nb-form="goal"><label>Study goal<input name="goal" value="'+esc(goalDraft)+'" maxlength="800"></label>'+formButtons('Save goal','goal')+'</form>':
+        '<span><strong>Study goal</strong> '+esc(state.goal || 'General study')+'</span>'+tool('goal',state.goal?'Edit goal':'Set goal','text-action'))+'</div>';
+    }
+    function focus(name) {
+      shell.querySelector('[name="'+name+'"]')?.focus();
+    }
+    function render() {
+      if (!root.contains(shell)) root.replaceChildren(shell);
+      const active = shell.contains(document.activeElement) ? document.activeElement : null;
+      const activeName = active?.name;
+      const range = activeName && typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null;
+      const scroll = shell.querySelector('#nb-list')?.scrollTop || 0;
+      for (const el of shell.querySelectorAll('details[data-nb-open]')) {
+        if (el.open) openDetails.add(el.dataset.nbOpen);
+        else openDetails.delete(el.dataset.nbOpen);
+      }
+      data();
+      const items=visible();
+      if (!items.some(entry=>entry.id===selected)) {
+        selected=items[0]?.id || '';
+        editor='';
+        showAnswer=true;
+      }
+      const message = notice || state.status || '';
+      shell.innerHTML = header()+goal()+'<p class="nb-status'+(failed?' is-error':'')+'" role="status" aria-live="polite">'+esc(message)+'</p>'+
+        '<div class="nb-layout">'+navigator(items)+detail(byId.get(selected))+'</div>';
+      const list = shell.querySelector('#nb-list');
+      if (list) list.scrollTop=scroll;
+      if (activeName) {
+        const next = shell.querySelector('[name="'+activeName+'"]');
+        if (next) {
+          next.focus({preventScroll:true});
+          if (range && typeof next.setSelectionRange==='function') next.setSelectionRange(...range);
+        }
+      }
+    }
+    function choose(id, reveal) {
+      selected=id; editor=''; showAnswer=true; notice=''; failed=false;
+      if (reveal) { query=''; filter=''; }
+      render();
+      const heading = shell.querySelector('#nb-entry-title');
+      if (heading) heading.focus({preventScroll:!window.matchMedia('(max-width:760px)').matches});
+    }
+    async function perform(action, success, after) {
+      if (saving.has(action.type)) return;
+      saving.add(action.type);
+      notice=''; failed=false;
+      try {
+        const result = await onAction(action);
+        if (after) after(result);
+        notice=success || '';
+      } catch (error) {
+        notice=error?.message || 'Could not complete this notebook action.';
+        failed=true;
+      } finally {
+        saving.delete(action.type);
+        render();
+      }
+    }
+    shell.addEventListener('click', event => {
+      const target = event.target.closest('button');
+      if (!target) return;
+      if (target.hasAttribute('data-nb-select')) return choose(target.dataset.nbSelect,false);
+      if (target.hasAttribute('data-nb-jump')) return choose(target.dataset.nbJump,true);
+      const action=target.dataset.nbAction, entry=byId.get(selected);
+      if (!action) return;
+      if (['new','file','goal'].includes(action)) {
+        panel=panel===action?'':action; notice=''; failed=false;
+        if (action==='goal') goalDraft=state.goal || '';
+        render();
+        if (panel==='new') focus('name');
+        if (panel==='goal') focus('goal');
+        return;
+      }
+      switch (action) {
+        case 'close':
+          if (target.closest('.nb-detail')) editor='';
+          else panel='';
+          break;
+        case 'more': limit+=pageSize; break;
+        case 'recall': showAnswer=!showAnswer; if (!showAnswer) editor=''; break;
+        case 'edit':
+        case 'candidate':
+          if (action==='candidate') explanationDrafts.set(selected,entry.generatedExplanation);
+          editor='explanation'; showAnswer=true; render(); focus('explanation'); return;
+        case 'idea': editor='idea'; render(); focus('idea'); return;
+        case 'pin': return perform({type:'pin',id:selected,value:!entry.pinned},entry.pinned?'Concept unpinned.':'Concept pinned.');
+        case 'export': return perform({type:'export'},'Notebook exported.');
+        case 'context': return perform({type:'context',id:selected},'Concept exported for chat.');
+        default: return;
+      }
+      render();
+    });
+    shell.addEventListener('input', event => {
+      const {name,value}=event.target;
+      switch (name) {
+        case 'search': query=value; limit=pageSize; render(); break;
+        case 'goal': goalDraft=value; break;
+        case 'name': nameDraft=value; break;
+        case 'newText': newTextDraft=value; break;
+        case 'idea': ideaDrafts.set(selected,value); break;
+        case 'explanation': explanationDrafts.set(selected,value); break;
+      }
+    });
+    shell.addEventListener('change', event => {
+      const input=event.target;
+      if (input.hasAttribute('data-nb-import') && input.files.length) {
+        const file = input.files[0];
+        input.value='';
+        return perform({type:'import',file},'Notebook imported.');
+      }
+      if (input.name==='tier') { filter=input.value; limit=pageSize; render(); }
+      if (input.name==='boost') return perform({type:'boost',id:selected,value:Number(input.value)},'Study priority saved.');
+    });
+    shell.addEventListener('submit', event => {
+      const form=event.target, type=form.dataset.nbForm, id=selected;
+      if (!type) return;
+      event.preventDefault();
+      const values=new FormData(form);
+      for (const el of form.elements) {
+        if (el.required && !String(el.value).trim()) { el.focus(); return; }
+      }
+      switch (type) {
+        case 'explanation': return perform({type,id,text:values.get('explanation').trim()},'Explanation saved.',()=>{
+          explanationDrafts.delete(id); if (selected===id) editor='';
+        });
+        case 'idea': return perform({type,id,text:values.get('idea').trim()},'Idea saved.',()=>{
+          ideaDrafts.delete(id); if (selected===id) editor='';
+        });
+        case 'add': return perform({type,title:values.get('name').trim(),text:values.get('newText').trim()},'Concept saved.',newId=>{
+          panel=''; editor=''; nameDraft=''; newTextDraft=''; query=''; filter=''; showAnswer=true;
+          if (typeof newId==='string') selected=newId;
+        });
+        case 'goal': return perform({type,text:values.get('goal').trim()},'Study goal saved.',()=>{panel='';});
+      }
+    });
+    return {render};
+  }
+  return {create};
+})();

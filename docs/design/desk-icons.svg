@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 790 420" width="790" height="420" role="img" aria-labelledby="title desc">
+  <title id="title">Study Assistant Desk icon study</title>
+  <desc id="desc">Five sidebar destinations beside proposed controls for search, favorites, pinned notes, expanding details, and opening textbooks.</desc>
+  <defs>
+    <symbol id="concept-map" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="5" rx="1.3"/><path d="M12 8v4M5.5 16v-4h13v4"/><rect x="3" y="16" width="5" height="5" rx="1.2"/><rect x="16" y="16" width="5" height="5" rx="1.2"/></g></symbol>
+    <symbol id="correlation" viewBox="0 0 24 24"><g transform="rotate(-38 12 12)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 8H6a4 4 0 0 0 0 8h4m4-8h4a4 4 0 0 1 0 8h-4M8 12h8"/></g></symbol>
+    <symbol id="reading-route" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 5h8.5a3.5 3.5 0 0 1 0 7h-7a3.5 3.5 0 0 0 0 7H17"/></g></symbol>
+    <symbol id="whole-book" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6Q8 3 2.5 4.5v14Q8 17 12 20q4-3 9.5-1.5v-14Q16 3 12 6Zm0 0v14"/></g></symbol>
+    <symbol id="book-notebook" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M3 7h4m-4 5h4m-4 5h4m4-9h5m-5 4h3"/></g></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="6.25"/><path d="m14.6 14.6 5.3 5.3"/></g></symbol>
+    <symbol id="favorite" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path fill="var(--icon-fill,none)" d="m12 2.8 2.8 5.9 6.4 1-4.6 4.6 1 6.4-5.6-3.1-5.6 3.1 1-6.4-4.6-4.6 6.4-1Z"/></g></symbol>
+    <symbol id="pin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(35 12 12)"><path fill="var(--icon-fill,none)" d="M8 3.5h8l-1.2 2.8v4.3l2.7 3v1.1h-11v-1.1l2.7-3V6.3Z"/><path d="M12 15v6"/></g></g></symbol>
+    <symbol id="disclosure" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></g></symbol>
+    <symbol id="pdf-file" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 2.8H6a1.8 1.8 0 0 0-1.8 1.8v14.8A1.8 1.8 0 0 0 6 21.2h12a1.8 1.8 0 0 0 1.8-1.8V9.1Zm0 0v6.3h6.3M8 13h8m-8 3.5h5"/></g></symbol>
+    <symbol id="folder" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17V6a2 2 0 0 1 2-2h4l2.3 2.7H18A2 2 0 0 1 20 8.7v1.6M3 17l2.5-6.7h16L18.6 19H5a2 2 0 0 1-2-2Z"/></g></symbol>
+    <style>
+      text { font-family: 'Segoe UI', sans-serif; fill: #20332e; }
+      .title { font: 34px Georgia, serif; }
+      .section { font-size: 14px; font-weight: 650; fill: #496257; }
+      .label { font-size: 15px; }
+      .small { font-size: 13px; }
+    </style>
+  </defs>
+  <g color="#194e40">
+    <rect width="790" height="420" rx="16" fill="#f8f7f2"/>
+    <text x="32" y="52" class="title">Study Assistant Desk</text>
+    <path d="M32 74h726" stroke="#cdd7cd"/>
+    <text x="32" y="105" class="section">Workspace navigation</text><text x="342" y="105" class="section">Shared controls</text>
+    <rect x="32" y="124" width="280" height="264" rx="11" fill="#edf1eb"/>
+    <rect x="43" y="282" width="258" height="44" rx="7" fill="#dae8e2"/>
+    <use href="#concept-map" x="58" y="144" width="20" height="20"/><text x="94" y="160" class="label">Concept map</text>
+    <use href="#correlation" x="58" y="194" width="20" height="20"/><text x="94" y="210" class="label">Concept correlation</text>
+    <use href="#reading-route" x="58" y="244" width="20" height="20"/><text x="94" y="260" class="label">Reading route</text>
+    <use href="#whole-book" x="58" y="294" width="20" height="20"/><text x="94" y="310" class="label">Whole book</text>
+    <use href="#book-notebook" x="58" y="344" width="20" height="20"/><text x="94" y="360" class="label">Book notebook</text>
+    <rect x="342" y="124" width="416" height="44" rx="9" fill="#fff" stroke="#cdd7cd"/>
+    <use href="#search" x="356" y="134" width="22" height="22"/><text x="389" y="152" class="label">Find a concept</text>
+    <use href="#favorite" x="352" y="190" width="22" height="22"/><text x="388" y="207" class="label">Star concept</text>
+    <g style="--icon-fill:currentColor"><use href="#favorite" x="586" y="190" width="22" height="22"/></g><text x="622" y="207" class="label">Starred</text>
+    <use href="#pin" x="352" y="231" width="22" height="22"/><text x="388" y="248" class="label">Pin concept</text>
+    <g style="--icon-fill:currentColor"><use href="#pin" x="586" y="231" width="22" height="22"/></g><text x="622" y="248" class="label">Pinned</text>
+    <use href="#disclosure" x="355" y="276" width="16" height="16"/><text x="388" y="290" class="label">Collapsed</text>
+    <g transform="rotate(90 597 284)"><use href="#disclosure" x="589" y="276" width="16" height="16"/></g><text x="622" y="290" class="label">Expanded</text>
+    <path d="M342 320h416" stroke="#cdd7cd"/>
+    <rect x="342" y="338" width="188" height="42" rx="7" fill="#194e40"/>
+    <g color="#fff"><use href="#pdf-file" x="352" y="349" width="19" height="19"/></g><text x="380" y="364" class="small" style="fill:white">Open textbook PDF</text>
+    <rect x="542" y="338" width="216" height="42" rx="7" fill="#f8f7f2" stroke="#a9bcb0"/>
+    <use href="#folder" x="553" y="349" width="19" height="19"/><text x="582" y="364" class="small">Open textbook folder</text>
+  </g>
+</svg>
