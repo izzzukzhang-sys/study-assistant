@@ -1,5 +1,11 @@
 node_modules/
-debug.log
+*.log
+.env
+.env.*
+!.env.example
+*.notebook.json
+*.chat-context.json
+*.reading-position.json
 .agents/skills/
 .scratch/pstack-*.json
 .audit/

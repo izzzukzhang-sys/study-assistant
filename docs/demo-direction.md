@@ -20,9 +20,9 @@
 
 ## 参照与方法
 
-已找到本机课程仓库 `C:/Windows/System32/ai-coding-crash-course`，核对的版本是 `dev` 分支 `9451a76`。其示例 Cadence 是课程学习平台，用于练习 AI 辅助开发；产品本身没有模型调用。比较依据是本地源码，没有启动或修改课程应用。
+已找到本机课程仓库 `ai-coding-crash-course`，核对的版本是 `dev` 分支 `9451a76`。其示例 Cadence 是课程学习平台，用于练习 AI 辅助开发；产品本身没有模型调用。比较依据是本地源码，没有启动或修改课程应用。
 
-使用本机 `C:/Users/Administrator/.agents/skills/grill-with-docs/SKILL.md`，结合 `grilling` 与 `domain-modeling`：分轮提出已经具备前提的问题，等待回答，再展开依赖这些答案的选择。术语确定后更新现有 `GLOSSARY.md`。只有出现难以逆转、需要背景解释、且经过真实取舍的决定才写 ADR。
+使用本机 `grill-with-docs`，结合 `grilling` 与 `domain-modeling`：分轮提出已经具备前提的问题，等待回答，再展开依赖这些答案的选择。术语确定后更新现有 `GLOSSARY.md`。只有出现难以逆转、需要背景解释、且经过真实取舍的决定才写 ADR。
 
 ## 已确认的比较
 
@@ -41,7 +41,7 @@
 
 课程示例：
 
-- `C:/Windows/System32/ai-coding-crash-course/README.md:13`：课程定位；首次运行仍需要安装、迁移和种子数据。
+- `ai-coding-crash-course/README.md:13`：课程定位；首次运行仍需要安装、迁移和种子数据。
 - `app/routes/home.tsx:109`：首页用途与主行动。
 - `scripts/seed.ts:1380`、`:1527`、`:1730`：学生进度、测验历史和演示内容。
 - `app/components/dev-ui.tsx:93`：示例身份切换。

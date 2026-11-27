@@ -83,7 +83,7 @@ const routes = {
 };
 const variants = ['focus','path','overview'];
 const names = ['Passage focus','Study path','Reading overview'];
-const pdf = 'file:///Users/izzzuk/Desktop/Study%20Assistant/CFA%20level%201/CFA%202027%20Level%20I%20Schweser%20Notes%20Book%201.pdf';
+const pdf = '../../../Study%20Assistant/CFA%20level%201/CFA%202027%20Level%20I%20Schweser%20Notes%20Book%201.pdf';
 const params = new URLSearchParams(location.search);
 const localLayout = new URLSearchParams(location.hash.slice(1)).get('variant');
 let variant = Math.max(0, variants.indexOf(localLayout || params.get('variant')));
