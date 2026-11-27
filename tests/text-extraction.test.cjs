@@ -8,6 +8,19 @@ function indexedPages(pages, outline) {
   return { pages: records, groups, links: BookIndex.mapConnections(records, groups) };
 }
 
+test('a definition in ordinary prose supplies vocabulary and a cited explanation in another chapter', () => {
+  const index = indexedPages([
+    { text: 'We examine extinction during the experiment.' },
+    { text: 'The results vary. Extinction is the gradual weakening of a conditioned response. This is a change. Repetition is a reward? The claim that feedback is a reward is false. An example is the bell. The difference is the delay.' }
+  ], [{ title: 'Experiments', page: 1, children: [] }, { title: 'Learning', page: 2, children: [] }]);
+  const {terms} = BookIndex.vocabulary(index);
+  assert.deepEqual([...terms.keys()], ['extinction']);
+  assert.equal(terms.get('extinction').definition.page, 2);
+  assert.deepEqual(BookIndex.suggestExplanations(index, 'section-0-0').map(s => [s.term,s.fromPage,s.toPage]),
+    [['extinction',1,2]]);
+  assert.ok(index.links.some(link => link.term === 'extinction'));
+});
+
 test('bookmark ranges retain a section continuation before the next heading on a later page', () => {
   const index = indexedPages([
     { text: '1.1 Background: Begin with the worked example.', headings: ['1.1 Background'] },

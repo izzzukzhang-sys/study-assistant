@@ -176,7 +176,8 @@ function passagePanel(next) {
   return '<section class="panel reading">' + label + '<h1 id="passage-title" tabindex="-1">' + escapeHTML(p.name) + '</h1>' +
     '<p class="reading-text">' + escapeHTML(body) + '</p>' +
     (p.source ? '' : '<h3>Why here?</h3><p class="muted reading-text">' + escapeHTML(p.why) + '</p>') +
-    '<div class="actions">' + pdfLink(selected,'Read ' + pageLabel(selected),'primary') + finish + status +
+    '<div class="actions">' + pdfLink(selected,'Read ' + pageLabel(selected),'primary') +
+    '<button class="secondary" data-formulas>Extract formulas</button>' + finish + status +
     '</div>' + (resume ? '<div class="reading-resume">' + resume + '</div>' : '') + terms + practicePanel() + '</section>';
 }
 function explanationExcerpt(page, position, term) {
@@ -243,7 +244,7 @@ function wholeBook(ids) {
          pdfLink(s.id,pageLabel(s.id))+' · '+passageStatus(s.id)+'</span></li>').join('')+'</ul></details>';
   }).join('');
   return '<section class="panel coverage"><h1>Whole book</h1>'+
-    '<label class="book-search">Search all pages<input id="book-search" type="search" placeholder="Find a term or phrase…" value="'+escapeHTML(query)+'"></label>'+
+    '<label class="book-search">Search all pages<span class="search-input"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-search"/></svg><input id="book-search" type="search" placeholder="Find a term or phrase…" value="'+escapeHTML(query)+'"></span></label>'+
     '<label id="sort-label"'+(query.trim()?'':' hidden')+'>Search order <select id="search-order"><option value="explain">Explanations first</option><option value="page"'+(explanationsFirst?'':' selected')+'>Page order</option></select></label>'+
     '<div id="book-results">'+searchResults()+'</div><div id="book-groups"'+(query.trim()?' hidden':'')+'>'+groups+'</div></section>'+
     (verifiedCFA ? '<details class="worked-list"><summary>Worked CFA reading plans</summary>'+checklist(ids)+'</details>' : '');
@@ -423,6 +424,7 @@ root.onclick = event => {
   const button = event.target.closest('button,a');
   if (!button) return;
   const data = button.dataset;
+  if ('formulas' in data) { readingIdentity.openFormulas(); return; }
   if (mode === 'concepts' && navigateConceptMap(data)) return;
   if (button.id==='correlation-clear') {
     const search = root.querySelector('#correlation-search');
@@ -545,13 +547,40 @@ window.addEventListener('storage', event => {
     else resume();
   }
 });
+const readingIdentity = ReadingIdentity.connect({
+  current: () => ({
+    page:passages[selected].page, passage:selected, goal:goalId, start:startId
+  }),
+  readSaved: () => load('reading-position'),
+  savePosition: raw => save('reading-position',raw),
+  resume(mark) {
+    const sameIndex = whole.version === mark.indexVersion;
+    if (sameIndex && Object.hasOwn(goals,mark.goal) && Object.hasOwn(goals[mark.goal].starts,mark.start)) {
+      goalId = mark.goal;
+      startId = mark.start;
+      save('goal',goalId);
+      save('start/'+goalId,startId);
+      setMenus();
+    }
+    const contains = p => p.page <= mark.page && mark.page <= (p.end || p.page);
+    const exact = sameIndex && Object.hasOwn(passages,mark.passage) && contains(passages[mark.passage]);
+    const candidates = exact ? [] : Object.keys(passages).filter(id => passages[id].source && contains(passages[id]));
+    const passage = exact ? mark.passage : candidates.length === 1 ? candidates[0] : null;
+    if (passage) selected = passage;
+    mode = passage ? 'map' : 'coverage';
+    evidence = null;
+    render();
+    return Boolean(passage);
+  }
+});
 BookSource.connect({
   input:document.querySelector('#attach'), folder:document.querySelector('#book-folder'),
   shelf:document.querySelector('#book-shelf'), shelfLabel:document.querySelector('#shelf-label'),
   status:document.querySelector('#file-status')
 }, book => {
+  readingIdentity.setBook(book);
   notebook?.dispose();
-  notebook = NotebookController.create(book);
+  notebook = NotebookController.create(book,readingIdentity.openFormulas);
   pdfURL = book.url;
   whole = book.index;
   conceptMapBook = book;
@@ -573,7 +602,6 @@ BookSource.connect({
   appShell.classList.add('has-book');
   setMenus();
   render();
-  document.querySelector('#sidebar-header').hidden=false;
   sidebarNav.hidden=false;
   deskContent.hidden=false;
   document.querySelector('#book-picker').classList.remove('is-empty');

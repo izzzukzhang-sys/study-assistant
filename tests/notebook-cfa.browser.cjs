@@ -37,3 +37,25 @@ test('CFA Book 1 opens a disk notebook and retains a cited personal revision on 
   await page.getByText('My CFA revision',{exact:true}).waitFor();
   assert.equal(await page.locator('#nb-entry-title').textContent(), title);
 });
+
+test('a notebook citation on CFA PDF page 191 opens the three printed risk formulas', {timeout:180000}, async t => {
+  const {url} = await desk(t);
+  const context = await (await browserProfile(t))();
+  await context.setOffline(false);
+  const page = await context.newPage();
+  await page.goto(url);
+  await page.waitForFunction(() => !document.querySelector('#attach').disabled);
+  await page.locator('#attach').setInputFiles(cfaPDF);
+  await waitForBook(page);
+  await page.locator('#notebook-tab').click();
+  await page.locator('.nb-nav [name=search]').fill('variance of portfolio returns');
+  await page.locator('.nb-list button').filter({hasText:/variance of portfolio returns/i}).first().click();
+  await page.getByText('Textbook evidence',{exact:true}).click();
+  const citation = page.locator('.nb-detail blockquote').filter({has:page.locator('a[href$="#page=191"]')}).first();
+  await citation.getByRole('button',{name:'Page formulas'}).click();
+  const figures=page.locator('.formula-list figure');
+  await figures.nth(2).waitFor();
+  assert.equal(await figures.count(),3);
+  assert.equal(await page.locator('#position-page').inputValue(),'191');
+  assert.match(await figures.nth(1).innerText(),/two-asset portfolio/i);
+});

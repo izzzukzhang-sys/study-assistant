@@ -69,9 +69,10 @@ const BookSource = {
       if (!index || index.version !== BookIndex.version || !Array.isArray(index.pages) || !index.pages.length ||
           !Array.isArray(index.groups) || !index.groups.length || !Array.isArray(index.links)) return false;
       for (const page of index.pages) {
-        if (!page || typeof page.text !== 'string' || !strings(page.terms) || !strings(page.headings)) return false;
+        if (!page || typeof page.text !== 'string' || !strings(page.terms) || !strings(page.headings) ||
+            !Array.isArray(page.formulas) || !page.formulas.every(FormulaExtraction.valid)) return false;
       }
-      if (index.readable !== index.pages.filter(page => page.text.length > 0).length || !index.readable) return false;
+      if (index.readable !== index.pages.filter(page => page.text.length > 0).length) return false;
       const range = (start,end,first,last) => Number.isInteger(start) && Number.isInteger(end) && start>=first && end>=start && end<=last;
       const sections = new Map();
       let covered = 0, previous = 0;

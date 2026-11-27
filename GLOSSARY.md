@@ -28,6 +28,26 @@ An idea the learner needs to understand. The same concept can appear in several 
 **Book notebook**  
 The learner’s collection of explanations, ideas and source references for one textbook.
 
+**Concept importance**
+
+How much learning a concept contributes to the objectives of a reading. An objective that asks the learner to apply a concept gives a reason to prioritize it.
+
+**Explanation depth**
+
+How much detail a learner needs to understand or apply a concept, from a short definition to a worked example with intermediate steps.
+
+**Extraction benchmark**
+
+A human-reviewed reference for one reading that identifies what the study assistant should extract, what deserves priority, and which pages support those judgments.
+
+**Formula extraction**
+
+Identifying an equation in a textbook and capturing it with the notation and layout needed to interpret it, including fractions, powers, and subscripts.
+
+**Formula region**
+
+The area of a particular PDF page that contains a printed formula. A reader can check a suggested region against the page or select its boundaries directly.
+
 **Personal revision**  
 The explanation a learner chooses to keep for a concept, including when a later extraction offers another version.
 
@@ -79,6 +99,10 @@ The topic a learner wants to understand or the part of a textbook they want to f
 
 **Starting point**  
 The place a learner chooses to begin reading for a particular study goal.
+
+**Reading identity file**
+
+A portable record of which textbook the learner is reading and where they stopped. The saved position can identify a passage, a text selection, or a formula on a page.
 
 **Study order**  
 The sequence in which a particular learner encounters and revisits the book's passages.

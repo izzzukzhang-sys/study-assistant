@@ -45,6 +45,7 @@ test('the empty desk opens a folder book on demand and reopens saved books from 
   assert.equal(await navigation.isVisible(),false);
   assert.equal(await page.getByLabel('Study goal').isVisible(),false);
   assert.equal(await shelf.isVisible(),false);
+  await page.waitForFunction(() => !document.querySelector('#attach').disabled);
   await importer.setInputFiles({name:'Broken.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test')});
   await page.getByText(/could not be read as a PDF/i).waitFor();
   assert.equal(await navigation.isVisible(),false);

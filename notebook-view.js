@@ -6,6 +6,10 @@ const NotebookView = (() => {
   const depthLabels = {brief:'Brief definition', explain:'Explanation', worked:'Worked explanation'};
   const origins = {local:'Local extraction', model:'GPT extraction', personal:'Your concept'};
   const relationLabels = {prerequisiteFor:'Prerequisite for', supports:'Supports', conditionFor:'Condition for'};
+  const actionIcons = {new:'concept-plus', file:'book-notebook', idea:'plus', edit:'edit', candidate:'edit', export:'download', context:'download'};
+  function actionIcon(name) {
+    return '<svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-'+name+'"/></svg>';
+  }
   const pageSize = 35;
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[char]);
   const tierOf = entry => entry.origin === 'personal' ? 'personal' : entry.tier;
@@ -14,7 +18,7 @@ const NotebookView = (() => {
   const sortEntries = (a,b) => Number(Boolean(b.pinned))-Number(Boolean(a.pinned)) || priority(b)-priority(a) || a.title.localeCompare(b.title);
   const normalize = text => String(text || '').trim().toLowerCase();
 
-  function create({root, getState, onAction, sourceLink}) {
+  function create({root, getState, onAction, sourceLink, hasFormulas, openFormulas}) {
     const shell = document.createElement('section');
     shell.className = 'nb-shell';
     shell.setAttribute('aria-label','Book notebook');
@@ -54,7 +58,7 @@ const NotebookView = (() => {
       if (!Number.isInteger(page) || page < 1) return '';
       const url = sourceLink(page);
       if (!url || !/^(blob:|https?:|file:|#page=)/i.test(url)) return '';
-      return '<a target="_blank" rel="noopener" href="'+esc(url)+'">'+esc(label || 'PDF p. '+page)+'</a>';
+      return '<a target="_blank" rel="noopener" href="'+esc(url)+'">'+esc(label || 'PDF p. '+page)+'<svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-external"/></svg></a>';
     }
     function details(key, label, body) {
       return '<details class="nb-details" data-nb-open="'+esc(key)+'"'+(openDetails.has(key)?' open':'')+'><summary>'+esc(label)+'</summary>'+body+'</details>';
@@ -64,7 +68,7 @@ const NotebookView = (() => {
       return '<ul class="nb-list">'+items.slice(0,limit).map(entry=>{
         const active = entry.id===selected;
         return '<li><button type="button" data-nb-select="'+esc(entry.id)+'" aria-pressed="'+active+'">'+
-          '<span class="nb-list-title">'+(entry.pinned?'<span aria-label="Pinned" title="Pinned">★ </span>':'')+esc(entry.title)+'</span>'+
+          '<span class="nb-list-title">'+(entry.pinned?'<span class="nb-pinned-marker" role="img" aria-label="Pinned" title="Pinned"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-pin"/></svg></span>':'')+esc(entry.title)+'</span>'+
           '<small>'+esc(singular[tierOf(entry)] || 'Concept')+'</small></button></li>';
       }).join('')+'</ul>'+(items.length>limit?'<button type="button" class="text-action nb-more" data-nb-action="more">Show more concepts</button>':'');
     }
@@ -74,23 +78,26 @@ const NotebookView = (() => {
         (panel==='new' ? '<form class="nb-box nb-form" data-nb-form="add"><h2>Add concept</h2>'+
           '<label>Concept name<input name="name" required maxlength="300" value="'+esc(nameDraft)+'"></label>'+
           '<label>First explanation<textarea name="newText" required rows="4">'+esc(newTextDraft)+'</textarea></label>'+formButtons('Save concept','add')+'</form>' :
-         panel==='file' ? '<div class="nb-box nb-file">'+tool('export','Export notebook')+(selected?tool('context','Export concept for chat'):'')+'<label class="secondary nb-file-picker">Import notebook<input aria-label="Import notebook" type="file" accept=".json,application/json" data-nb-import></label></div>' : '');
+         panel==='file' ? '<div class="nb-box nb-file">'+tool('export','Export notebook')+(selected?tool('context','Export concept for chat'):'')+'<label class="secondary nb-file-picker">'+actionIcon('upload')+'Import notebook<input aria-label="Import notebook" type="file" accept=".json,application/json" data-nb-import></label></div>' : '');
     }
     function tool(action,label,kind='secondary') {
-      return '<button type="button" class="'+kind+'" data-nb-action="'+action+'">'+esc(label)+'</button>';
+      const icon = actionIcons[action];
+      return '<button type="button" class="'+kind+'" data-nb-action="'+action+'">'+(icon ? actionIcon(icon) : '')+esc(label)+'</button>';
     }
     function formButtons(save, action) {
       return '<div class="nb-buttons"><button type="submit" class="primary"'+(saving.has(action)?' disabled':'')+'>'+save+'</button>'+tool('close','Cancel')+'</div>';
     }
     function navigator(items) {
-      return '<aside class="nb-nav" aria-label="Notebook concepts"><label class="nb-field">Find a concept<input name="search" type="search" value="'+esc(query)+'"></label>'+
+      return '<aside class="nb-nav" aria-label="Notebook concepts"><label class="nb-field">Find a concept<span class="search-input"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-search"/></svg><input name="search" type="search" value="'+esc(query)+'"></span></label>'+
         '<label class="nb-field">Show<select name="tier"><option value="">All concepts</option>'+
         Object.entries({...tiers,pinned:'Pinned'}).map(([key,name])=>'<option value="'+key+'"'+(filter===key?' selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label>'+
         '<div class="nb-count" id="nb-count">'+items.length+' '+(items.length===1?'concept':'concepts')+'</div><div id="nb-list">'+catalog(items)+'</div></aside>';
     }
     function citations(entry) {
       return (entry.evidence || []).filter(item=>item.quote).map(item=>
-        '<blockquote>'+esc(item.quote)+'<footer>'+link(item.page)+'</footer></blockquote>').join('');
+        '<blockquote>'+esc(item.quote)+'<footer>'+link(item.page)+
+        (hasFormulas(item.page) ? ' · <button type="button" class="text-action" data-formula-page="'+item.page+'">Page formulas</button>' : '')+
+        '</footer></blockquote>').join('');
     }
     function grades(label, dimensions, values) {
       if (!Array.isArray(values) || !values.length) return '';
@@ -136,7 +143,7 @@ const NotebookView = (() => {
       return '<article class="nb-detail" aria-labelledby="nb-entry-title"><div class="nb-kicker">'+esc(singular[tierOf(entry)] || 'Concept')+
         (chapter?' <span>·</span> '+esc(chapter.title):'')+'</div>'+
         '<div class="nb-title"><h2 id="nb-entry-title" tabindex="-1">'+esc(entry.title)+'</h2>'+
-        '<button type="button" class="nb-pin" data-nb-action="pin" aria-pressed="'+Boolean(entry.pinned)+'" aria-label="'+(entry.pinned?'Unpin':'Pin')+' concept">'+(entry.pinned?'★':'☆')+'</button></div>'+
+        '<button type="button" class="nb-pin" data-nb-action="pin" aria-pressed="'+Boolean(entry.pinned)+'" aria-label="'+(entry.pinned?'Unpin':'Pin')+' concept"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-pin"/></svg></button></div>'+
         '<div class="nb-metrics"><span>'+esc(origins[entry.origin] || entry.origin)+'</span>'+
         (!custom&&!pending?'<span>Importance <b>'+scoreText(entry.importance)+'</b></span><span>Depth <b>'+scoreText(entry.depth)+'</b> · '+esc(depthLabels[entry.depthLevel] || '')+'</span>':'')+'</div>'+
         (pending?'<p class="nb-alert">'+esc(entry.reviewReason || 'Source evidence needs review.')+'</p>':'')+
@@ -222,6 +229,7 @@ const NotebookView = (() => {
     shell.addEventListener('click', event => {
       const target = event.target.closest('button');
       if (!target) return;
+      if (target.hasAttribute('data-formula-page')) return openFormulas(Number(target.dataset.formulaPage));
       if (target.hasAttribute('data-nb-select')) return choose(target.dataset.nbSelect,false);
       if (target.hasAttribute('data-nb-jump')) return choose(target.dataset.nbJump,true);
       const action=target.dataset.nbAction, entry=byId.get(selected);

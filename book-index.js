@@ -1,7 +1,8 @@
 'use strict';
 
 const BookIndex = (() => {
-  const version = 3;
+  const version = 4;
+  const sentences = new Intl.Segmenter(undefined, {granularity:'sentence'});
   const clean = text => text.replace(/\s+/g, ' ').trim();
   const generic = /^(?:learning outcome|los\b|module\b|chapter\b|reading\b|figure\b|table\b|answer\b|example\b|professor|question\b|key concept|contents\b|solution\b|appendix\b|note\b)/i;
 
@@ -102,6 +103,16 @@ const BookIndex = (() => {
 
   function termPatterns(pages, groups) {
     const vocabulary = new Set(pages.flatMap(p => p.terms));
+    const entries = sectionEntries(groups);
+    for (const [i,page] of pages.entries()) {
+      for (const {section,group,bodyStart,end} of passageRanges(page,i+1,entries)) {
+        if (referenceSection.test(group.title) || referenceSection.test(section.name)) continue;
+        for (const {segment} of sentences.segment(page.text.slice(bodyStart,end))) {
+          const term = definedSubject(segment);
+          if (term) vocabulary.add(term.toLowerCase());
+        }
+      }
+    }
     for (const g of groups) {
       for (const s of g.sections) {
         const title = s.name.replace(/^(?:chapter|module|reading|part|unit)\s+[\d.IVX]+\s*[:–-]?\s*/i,'');
@@ -161,6 +172,16 @@ const BookIndex = (() => {
 
   const explanationCache = new WeakMap();
   const referenceSection = /^(?:index|(?:table of )?contents|answer(?:s| key)?|solutions?|topic quiz|practice (?:questions|problems)|learning outcome statements|references|bibliography)\b/i;
+  function definedSubject(sentence) {
+    const match = sentence.match(/^([\s•▪◦]*(?:(?:the|an?)\s+)?)([\p{L}][\p{L}\p{N}’' -]{0,63}?)\s+(?:is|are|refers?|means)\b/iu);
+    if (!match) return '';
+    const [,prefix,term] = match;
+    if (term.split(/\s+/).length > 5 || /^(?:it|this|these|they|there|which|what|we|you|here|that|those|if|when|whether|explain|suppose)\b/i.test(term)) return '';
+    if (/^(?:examples?|questions?|answers?)$/i.test(term)) return '';
+    if (/^\s*the\s+$/i.test(prefix) && /^(?:difference|result|reason|point)$/i.test(term) &&
+        /^\s+(?:is|are)\s+(?:the|an?)\s/i.test(sentence.slice(prefix.length+term.length))) return '';
+    return definitionAt(sentence,prefix.length,term.length) ? term : '';
+  }
   function definitionAt(text, position, termLength, includeLocalExplanation=false) {
     const after = text.slice(position + termLength);
     const definition = /^\s+(?:(?:is|are)\s+(?:defined\s+as|the|an?)\s+|refers?\s+to\s+|means\s+)(?!not\b|never\b|no\b)\S/iu.test(after);
@@ -239,7 +260,6 @@ const BookIndex = (() => {
       .filter(topic => topic && !generic.test(topic)))].slice(0,3);
     if (topics.length) return 'This chapter covers ' + new Intl.ListFormat('en').format(topics) + '.';
     const entries = sectionEntries(index.groups);
-    const sentences = new Intl.Segmenter(undefined,{granularity:'sentence'});
     for (let n=group.page; n<=Math.min(group.end,group.page+2); n++) {
       const page = index.pages[n-1];
       for (const range of passageRanges(page,n,entries)) {
@@ -369,7 +389,10 @@ const BookIndex = (() => {
         reason:'This section uses “'+term+'” on PDF page '+use.page+'. PDF page '+definition.page+
           ' uses definition wording for the same term and may help explain it.'});
     }
-    candidates.sort((a,b) => a.fromPage-b.fromPage || a.fromPosition-b.fromPosition || a.term.localeCompare(b.term));
+    const emphasized = candidate => index.pages[candidate.fromPage-1].terms.includes(candidate.term) ||
+      index.pages[candidate.toPage-1].terms.includes(candidate.term);
+    candidates.sort((a,b) => Number(emphasized(b))-Number(emphasized(a)) ||
+      a.fromPage-b.fromPage || a.fromPosition-b.fromPosition || a.term.localeCompare(b.term));
     const result = candidates.slice(0,3);
     suggestions.set(sectionId, result);
     return result;
@@ -398,6 +421,6 @@ const BookIndex = (() => {
     }
     return {passages,goals,connections:[...(curated?.connections || []),...index.links]};
   }
-  return {version,pageRecord,makeSections,chapterSummary,chapterExcerpts,excerpt,search,sectionAt,mapConnections,vocabulary,suggestExplanations,catalog};
+  return {version,pageRecord,makeSections,chapterSummary,chapterExcerpts,excerpt,search,definedSubject,sectionAt,mapConnections,vocabulary,suggestExplanations,catalog};
 })();
 if (typeof module !== 'undefined') module.exports = BookIndex;

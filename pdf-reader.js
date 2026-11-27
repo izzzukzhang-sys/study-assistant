@@ -58,12 +58,13 @@ const PDFReader = (() => {
           }
         }
         const bold=new Set(Object.keys(content.styles).filter(id=>fonts.get(id)));
-        pages.push(BookIndex.pageRecord(content.items,bold));
+        const record=BookIndex.pageRecord(content.items,bold);
+        record.formulas=FormulaExtraction.candidates(content,page.getViewport({scale:1}));
+        pages.push(record);
         page.cleanup();
         if (n===1 || n%10===0 || n===doc.numPages) progress('Reading PDF page '+n+' of '+doc.numPages+'…');
       }
       const readable=pages.filter(p=>p.text.length>0).length;
-      if (!readable) throw new Error('This PDF has no selectable text. Import a copy with an OCR text layer.');
       progress('Connecting sections across the book…');
       await new Promise(done=>setTimeout(done,0));
       const groups=BookIndex.makeSections(pages,outline);
@@ -73,5 +74,10 @@ const PDFReader = (() => {
       await task?.destroy();
     }
   }
-  return {indexPDF};
+  async function openPreview(url) {
+    const api = await loadLibrary();
+    return api.getDocument({url, isEvalSupported:false, useSystemFonts:true, useWorkerFetch:false,
+      useWasm:false, verbosity:0}).promise;
+  }
+  return {indexPDF, openPreview};
 })();

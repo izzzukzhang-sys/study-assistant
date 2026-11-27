@@ -55,7 +55,7 @@ const NotebookController = (() => {
     return {read:() => transact(), write:transact};
   }
 
-  function create(book) {
+  function create(book,openFormulas) {
     const root = document.createElement('div');
     const disk = document.documentElement.dataset.notebookStorage === 'disk';
     const store = storage(book.digest, disk);
@@ -129,7 +129,8 @@ const NotebookController = (() => {
         if (disposed) return;
         const chapters = book.index.groups.map((group,id) => ({id,title:group.title}));
         view = NotebookView.create({root, getState:() => ({entries:NotebookData.display(doc), chapters, goal:doc.goal,
-          status}), onAction, sourceLink:page => book.url + '#page=' + page});
+          status}), onAction, openFormulas, hasFormulas:page => Boolean(book.index.pages[page-1]?.formulas.length),
+          sourceLink:page => book.url + '#page=' + page});
         render();
       } catch (error) {
         root.textContent = 'Could not open this notebook. ' + error.message + ' ';

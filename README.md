@@ -2,6 +2,18 @@
 
 Run `npm start` in this folder with Node.js 22 or newer and open [Study Desk](http://127.0.0.1:4173) in Chrome. Choose **Open textbook PDF** or select **Open textbook folder** to list its PDFs in the **Bookshelf**. The desk indexes each selected book locally and saves the PDF and index in this browser. The bookshelf keeps opened books across restarts. To see unopened files from a folder again after restarting, select that folder again.
 
+## Carry your reading position to another device
+
+With a textbook open, choose **Reading position**. Enter a PDF page and click the sentence or formula you want to return to. You can also focus the preview and move the marker with the arrow keys. **Export identity file** downloads a small JSON bookmark containing the PDF fingerprint, page, relative marker position, study route and revision.
+
+On the other device, open the same PDF, choose **Reading position → Import identity file**, and inspect the marked spot. **Save and resume** keeps that position locally and restores the passage and route when available. To keep your existing place, close the preview or select **Local bookmark**. Notebook edits and practice history have separate storage.
+
+## Extract formulas
+
+In **Reading route**, choose **Extract formulas** for the current passage. You can also open **Page formulas** under a notebook citation when Desk finds a candidate on that page. Change the PDF page number to inspect another page.
+
+Desk suggests crops for recognizable math symbols in selectable text and for visible material following phrases that introduce an equation. Each suggestion shows the original page pixels, so fractions, subscripts and image-based symbols retain their printed arrangement. Check the crop against the page and choose **Download PNG** to keep it. For a missed or incomplete formula, choose **Select formula region** and select two opposite corners on the preview. This also works on scanned pages and vector drawings. Crops are generated locally from the PDF. Image-based equations are exported as images.
+
 ## Book notebook
 
 1. Choose a PDF in **Bookshelf** and open **Book notebook**. The first visit prepares a local draft from the book’s text. Select a concept and expand **Textbook evidence** to read its cited PDF page.
@@ -41,13 +53,13 @@ Answers from concurrent windows are saved separately and merged in a consistent 
 
 ## Local processing
 
-Mozilla PDF.js extracts selectable text, bookmarks and font information locally. The desk builds page-grounded links from emphasized terms and section titles. Chat discussions use the context you select in your chat client. A PDF with image-only pages needs a selectable OCR text layer for those pages to be searchable. Page references use one-based PDF page numbers.
+Mozilla PDF.js extracts selectable text, bookmarks and font information locally. The desk builds page-grounded links from emphasized terms, section titles and terms defined in plain English prose. Chat discussions use the context you select in your chat client. A PDF with image-only pages needs a selectable OCR text layer for those pages to be searchable. Page references use one-based PDF page numbers.
 
 The desk checks saved indexes before using them. A damaged index is rebuilt from the saved PDF while keeping your reading history. If book-storage reads fail, you can open a PDF for the current session. That temporary import leaves the previously saved book available when storage works again.
 
 When sections share a PDF page, excerpts, term links and search navigation use their heading boundaries. A passage retains its continuation on the following page when the next heading appears farther down that page. Chapter headings also stop the preceding passage from absorbing the next chapter's introduction. If the text cannot establish those boundaries, search still links to the PDF page without assigning it to a section. The updated index is rebuilt from the saved PDF automatically.
 
-Explanation suggestions use English definition wording and vocabulary from emphasized text and section titles. They are possible explanations, not verified prerequisites: the same term can have different meanings. A shared term alone does not produce a suggestion or change the reading plan. Terms already defined within the current section do not receive an outside suggestion. Books without suitable text or vocabulary may have no suggestions; full-book search remains available.
+Explanation suggestions use English definition wording to identify terms in ordinary paragraphs, alongside vocabulary from emphasized text and section titles. They are possible explanations, not verified prerequisites: the same term can have different meanings. A shared term alone does not produce a suggestion or change the reading plan. Terms already defined within the current section do not receive an outside suggestion. Books without suitable text or vocabulary may have no suggestions; full-book search remains available.
 
 The [pilot specification](.scratch/first-reading-plan/spec.md) describes the wider design. The offline PDF.js modules and their license are under [vendor/pdfjs](vendor/pdfjs/).
 

@@ -74,9 +74,9 @@ test('a generic textbook offers a cited later explanation while preserving the c
   const page = await context.newPage();
   await page.goto(appURL);
   await page.waitForFunction(() => !document.querySelector('#attach').disabled);
-  await page.getByLabel('Open textbook PDF').setInputFiles(textbook('Mechanics.pdf', 'Momentum', [
-    ' helps us describe motion. Sample <em>use</em>.',
-    ' is the product of mass and velocity. Sample <em>definition</em>.'
+  await page.getByLabel('Open textbook PDF').setInputFiles(textbook('Mechanics.pdf', '', [
+    'Momentum helps us describe motion. Sample <em>use</em>.',
+    'Momentum is the product of mass and velocity. Sample <em>definition</em>.'
   ]));
   await ready(page, 'Mechanics');
   await selectOpeningSection(page);

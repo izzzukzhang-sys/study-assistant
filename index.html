@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Study Assistant</title>
+  <link rel="icon" type="image/svg+xml" href="desk-favicon.svg">
   <link rel="stylesheet" href="study.css">
   <link rel="stylesheet" href="notebook.css">
   <script defer src="study.js"></script>
@@ -11,10 +12,12 @@
   <script defer src="vendor/pdfjs/modules.js"></script>
   <script defer src="book-index.js"></script>
   <script defer src="concept-correlation.js"></script>
+  <script defer src="formula-extraction.js"></script>
   <script defer src="pdf-reader.js"></script>
   <script defer src="book-source.js"></script>
   <script defer src="practice.js"></script>
   <script defer src="learning-store.js"></script>
+  <script defer src="reading-identity.js"></script>
   <script defer src="notebook-engine.js"></script>
   <script defer src="notebook-data.js"></script>
   <script defer src="notebook-view.js"></script>
@@ -22,23 +25,42 @@
   <script defer src="workspace.js"></script>
 </head>
 <body>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
+    <symbol id="desk-i-concept-map" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="5" rx="1.3"/><path d="M12 8v4M5.5 16v-4h13v4"/><rect x="3" y="16" width="5" height="5" rx="1.2"/><rect x="16" y="16" width="5" height="5" rx="1.2"/></g></symbol>
+    <symbol id="desk-i-correlation" viewBox="0 0 24 24"><g transform="rotate(-38 12 12)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 8H6a4 4 0 0 0 0 8h4m4-8h4a4 4 0 0 1 0 8h-4M8 12h8"/></g></symbol>
+    <symbol id="desk-i-reading-route" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 5h8.5a3.5 3.5 0 0 1 0 7h-7a3.5 3.5 0 0 0 0 7H17"/></g></symbol>
+    <symbol id="desk-i-whole-book" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6Q8 3 2.5 4.5v14Q8 17 12 20q4-3 9.5-1.5v-14Q16 3 12 6Zm0 0v14"/></g></symbol>
+    <symbol id="desk-i-book-notebook" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M3 7h4m-4 5h4m-4 5h4m4-9h5m-5 4h3"/></g></symbol>
+    <symbol id="desk-i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="6.25"/><path d="m14.6 14.6 5.3 5.3"/></g></symbol>
+    <symbol id="desk-i-favorite" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path fill="var(--icon-fill,none)" d="m12 2.8 2.8 5.9 6.4 1-4.6 4.6 1 6.4-5.6-3.1-5.6 3.1 1-6.4-4.6-4.6 6.4-1Z"/></g></symbol>
+    <symbol id="desk-i-pin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(35 12 12)"><path fill="var(--icon-fill,none)" d="M8 3.5h8l-1.2 2.8v4.3l2.7 3v1.1h-11v-1.1l2.7-3V6.3Z"/><path d="M12 15v6"/></g></g></symbol>
+    <symbol id="desk-i-disclosure" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></g></symbol>
+    <symbol id="desk-i-file-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 2.8H6a1.8 1.8 0 0 0-1.8 1.8v14.8A1.8 1.8 0 0 0 6 21.2h12a1.8 1.8 0 0 0 1.8-1.8V9.1Zm0 0v6.3h6.3M9 14.5h6m-3-3v6"/></g></symbol>
+    <symbol id="desk-i-folder" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17V6a2 2 0 0 1 2-2h4l2.3 2.7H18A2 2 0 0 1 20 8.7v1.6M3 17l2.5-6.7h16L18.6 19H5a2 2 0 0 1-2-2Z"/></g></symbol>
+    <symbol id="desk-i-external" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4h7v7m0-7L10 14m0-8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></g></symbol>
+    <symbol id="desk-i-concept-plus" viewBox="0 0 24 24"><path d="M11 5H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5M7 11h4m-4 4h7m3-12v6m-3-3h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="desk-i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="desk-i-edit" viewBox="0 0 24 24"><path d="m14.5 5.5 4 4M4 20l4.8-1 11-11a2.8 2.8 0 0 0-4-4l-11 11Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="desk-i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="desk-i-upload" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
   <div id="app-shell" class="app-shell">
     <aside id="desk-sidebar" class="desk-sidebar" aria-label="Study sidebar">
-      <header id="sidebar-header" class="sidebar-header" hidden>
-        <div class="wordmark"><span class="book-mark" aria-hidden="true"></span>Study Assistant</div>
+      <header id="sidebar-header" class="sidebar-header">
+        <div class="wordmark"><img class="desk-logo" src="desk-favicon.svg" width="29" height="29" alt="">Study Assistant</div>
         <button id="sidebar-close" class="sidebar-control" type="button" aria-label="Close sidebar"><span class="sidebar-icon icon-close" aria-hidden="true"></span></button>
       </header>
       <nav id="workspace-nav" class="sidebar-nav" aria-label="Workspace" hidden>
-        <button id="concept-tab" type="button"><span class="sidebar-icon icon-map" aria-hidden="true"></span>Concept map</button>
-        <button id="correlation-tab" type="button"><span class="sidebar-icon icon-chain" aria-hidden="true"></span>Concept correlation</button>
-        <button id="map-tab" type="button"><span class="sidebar-icon icon-route" aria-hidden="true"></span>Reading route</button>
-        <button id="coverage-tab" type="button"><span class="sidebar-icon icon-book" aria-hidden="true"></span>Whole book</button>
-        <button id="notebook-tab" type="button"><span class="sidebar-icon icon-book" aria-hidden="true"></span>Book notebook</button>
+        <button id="concept-tab" type="button"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-concept-map"/></svg>Concept map</button>
+        <button id="correlation-tab" type="button"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-correlation"/></svg>Concept correlation</button>
+        <button id="map-tab" type="button"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-reading-route"/></svg>Reading route</button>
+        <button id="coverage-tab" type="button"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-whole-book"/></svg>Whole book</button>
+        <button id="notebook-tab" type="button"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-book-notebook"/></svg>Book notebook</button>
       </nav>
       <section class="import-bar is-empty" id="book-picker" aria-label="Textbooks">
         <div class="import-actions">
-          <input id="attach" type="file" accept=".pdf,application/pdf" disabled><label for="attach" class="primary">Open textbook PDF</label>
-          <input id="book-folder" type="file" webkitdirectory disabled><label for="book-folder" class="secondary">Open textbook folder</label>
+          <input id="attach" type="file" accept=".pdf,application/pdf" disabled><label for="attach" class="primary"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-file-plus"/></svg>Open textbook PDF</label>
+          <input id="book-folder" type="file" webkitdirectory disabled><label for="book-folder" class="secondary"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-folder"/></svg>Open textbook folder</label>
           <div id="shelf-label" class="bookshelf" hidden><label for="book-shelf">Bookshelf</label><select id="book-shelf" disabled></select></div>
         </div>
         <span role="status" id="file-status"></span>
@@ -49,7 +71,32 @@
       <header class="desk-topbar">
         <button id="sidebar-toggle" class="sidebar-control" type="button" aria-label="Toggle sidebar" aria-controls="desk-sidebar" aria-expanded="false"><span class="sidebar-icon icon-panel" aria-hidden="true"></span></button>
         <p class="book-edition" id="book-name"></p>
+        <button class="secondary" id="reading-position" type="button">Reading position</button>
       </header>
+      <dialog id="position-dialog" aria-labelledby="position-title">
+        <header class="section-title"><h2 id="position-title">Reading position</h2><form method="dialog"><button aria-label="Close reading position">Close</button></form></header>
+        <div class="position-controls">
+          <label>PDF page <input id="position-page" type="number" min="1" step="1" required></label>
+          <button type="button" class="text-action" id="position-current" hidden></button>
+          <button type="button" class="text-action" id="position-saved" hidden></button>
+        </div>
+        <p id="position-hint">Select a spot on the page, or focus the page and use the arrow keys to move the marker.</p>
+        <div id="position-preview" role="group" tabindex="0" aria-label="Bookmark location on PDF page" aria-describedby="position-hint">
+          <canvas hidden></canvas><span id="position-marker" hidden></span><span id="formula-region" hidden></span>
+        </div>
+        <details id="page-formulas">
+          <summary>Page formulas</summary>
+          <p class="formula-hint" role="status"></p>
+          <button type="button" class="secondary formula-capture" aria-pressed="false" disabled>Select formula region</button>
+          <div class="formula-list"></div>
+        </details>
+        <div class="position-controls">
+          <button class="primary" id="position-apply">Save and resume</button>
+          <button class="secondary" id="position-export">Export identity file</button>
+          <label class="secondary position-import">Import identity file<input type="file" id="position-import" accept=".json,application/json"></label>
+        </div>
+        <p role="status" id="position-status"></p>
+      </dialog>
       <section id="route-settings" class="settings" aria-label="Personalize your plan" hidden>
         <div class="setting-field"><label for="goal">Study goal</label><select id="goal" class="plan-picker"></select></div>
         <div class="setting-field"><label for="start">Starting point</label><select id="start" class="plan-picker"></select></div>

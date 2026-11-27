@@ -62,7 +62,7 @@ const ConceptCorrelation = (() => {
   function star(entry, state, escapeHTML) {
     return '<button type="button" class="correlation-star" data-correlation-star="'+escapeHTML(entry.key)+
       '" aria-label="Star '+escapeHTML(entry.name)+'" aria-pressed="'+state.starred.has(entry.key)+
-      '" title="Star '+escapeHTML(entry.name)+'"></button>';
+      '" title="Star '+escapeHTML(entry.name)+'"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-favorite"/></svg></button>';
   }
 
   function termList(entries, state, label, escapeHTML) {
@@ -131,7 +131,7 @@ const ConceptCorrelation = (() => {
   function render(book, state, pdfLink, escapeHTML) {
     return '<section class="panel correlation'+(state.query.trim() ? '' : ' is-home')+'" aria-label="Concept correlation">'+
       '<header class="correlation-header"><h1>Concept correlation</h1><div class="correlation-search">'+
-      '<span class="correlation-search-icon" aria-hidden="true"></span><input id="correlation-search" type="search" aria-label="Search vocabulary"'+
+      '<svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-search"/></svg><input id="correlation-search" type="search" aria-label="Search vocabulary"'+
       ' placeholder="Search a term or abbreviation" value="'+escapeHTML(state.query)+'"><button type="button" id="correlation-clear"'+
       ' aria-label="Clear search"'+(state.query.trim() ? '' : ' hidden')+'>×</button></div></header><div id="correlation-content">'+
       content(book,state,pdfLink,escapeHTML)+'</div></section>';

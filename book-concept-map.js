@@ -123,7 +123,7 @@ const BookConceptMap = (() => {
         return '<li class="book-map-reading-node"><button type="button" class="book-map-reading" data-map-reading="' +
           number + '" data-reading-topic="' + id + '" aria-label="Reading ' + number + ': ' + escapeHTML(label) +
           '" aria-expanded="false" aria-controls="' + panel + '" aria-describedby="reading-summary-' + number + '"><small aria-hidden="true">' + escapeHTML(badge) +
-          '</small><span aria-hidden="true">' + escapeHTML(label) + '</span></button>' +
+          '</small><span aria-hidden="true">' + escapeHTML(label) + '</span><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-disclosure"/></svg></button>' +
           '<p class="book-map-reading-summary" id="reading-summary-' + number + '">' + escapeHTML(summary) + '</p>' +
           disclosure(panel,'Selected reading',detail) + '</li>';
       });

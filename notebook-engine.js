@@ -254,8 +254,8 @@ const NotebookEngine = (() => {
       for (const term of index.pages[page-1].terms) add(term);
     }
     for (const source of records) {
-      const english = source.quote.match(/^(?:The |An? )?([\p{L}][\p{L}\p{N}’' -]{1,63}?)\s+(?:(?:is|are) (?:defined as|an? |the )|refers? to |means )/iu);
-      if (english && english[1].split(/\s+/).length <= 5 && !/^(?:it|this|these|they|there|which|what|we|you|here|that|those)\b/i.test(english[1])) add(english[1]);
+      const english = bookIndex.definedSubject(source.quote);
+      if (english) add(english);
       const chinese = source.quote.match(/^[“「]?([\p{Script=Han}]{2,16})[”」]?(?:是指|指的是|定义为)/u);
       if (chinese) add(chinese[1]);
     }

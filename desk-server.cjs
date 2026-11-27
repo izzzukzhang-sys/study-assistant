@@ -5,12 +5,12 @@ const path = require('node:path');
 const { readFile } = require('node:fs/promises');
 
 const publicFiles = new Set([
-  'index.html', 'study.css', 'study.js', 'book-concept-map.js', 'vendor/pdfjs/modules.js',
-  'book-index.js', 'concept-correlation.js', 'pdf-reader.js', 'book-source.js',
-  'practice.js', 'learning-store.js', 'workspace.js', 'notebook-engine.js',
+  'index.html', 'desk-favicon.svg', 'study.css', 'study.js', 'book-concept-map.js', 'vendor/pdfjs/modules.js',
+  'book-index.js', 'concept-correlation.js', 'formula-extraction.js', 'pdf-reader.js', 'book-source.js',
+  'practice.js', 'learning-store.js', 'reading-identity.js', 'workspace.js', 'notebook-engine.js',
   'notebook-view.js', 'notebook.css', 'notebook-data.js', 'notebook-controller.js'
 ]);
-const mediaTypes = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const mediaTypes = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 
 function failure(status, message) {
   return Object.assign(new Error(message), { status });
