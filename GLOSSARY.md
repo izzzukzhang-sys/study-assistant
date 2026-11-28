@@ -7,6 +7,9 @@ This glossary defines the vocabulary we use to design the study assistant.
 **Textbook study assistant**  
 A learning tool that maps how ideas connect across a textbook and uses that map to organize the book's passages into a reading plan suited to a learner's goals and current understanding. It makes connections explicit when the learner needs them and adjusts the order and depth of study as their understanding develops.
 
+**Textbook import**\
+The step in which the learner adds a textbook PDF and Desk identifies its chapters, key terms and their definitions, related equations, and textbook-supported relationships among concepts. The PDF is the learner's only required input.
+
 **Passage**  
 A portion of a textbook that a reading plan can assign and a learner can mark as read on its own.
 
@@ -32,6 +35,9 @@ The learner’s collection of explanations, ideas and source references for one 
 
 How much learning a concept contributes to the objectives of a reading. An objective that asks the learner to apply a concept gives a reason to prioritize it.
 
+**Field profile**\
+A reusable set of weighted priorities for the material learners need from textbooks in a field.
+
 **Explanation depth**
 
 How much detail a learner needs to understand or apply a concept, from a short definition to a worked example with intermediate steps.
@@ -44,6 +50,9 @@ A human-reviewed reference for one reading that identifies what the study assist
 
 Identifying an equation in a textbook and capturing it with the notation and layout needed to interpret it, including fractions, powers, and subscripts.
 
+**Formula transcription**\
+A copyable representation of a textbook equation that preserves its printed notation and can be rendered for reading.
+
 **Formula region**
 
 The area of a particular PDF page that contains a printed formula. A reader can check a suggested region against the page or select its boundaries directly.
@@ -52,7 +61,10 @@ The area of a particular PDF page that contains a printed formula. A reader can 
 The explanation a learner chooses to keep for a concept, including when a later extraction offers another version.
 
 **Term**  
-A word or phrase the author uses to name a concept.
+A word or phrase the author uses to name a concept. The same term can name different concepts in different passages.
+
+**Key term**\
+A term the learner needs to understand or apply what a passage teaches.
 
 **Prerequisite**  
 A concept the learner needs to understand to follow a particular explanation or use another concept.
