@@ -55,7 +55,43 @@ const NotebookController = (() => {
     return {read:() => transact(), write:transact};
   }
 
-  function create(book,openFormulas) {
+  function download(content,filename,pretty=true) {
+    const url=URL.createObjectURL(new Blob([JSON.stringify(content,null,pretty ? 2 : 0)],{type:'application/json'}));
+    const link=document.createElement('a');
+    link.href=url;
+    link.download=filename;
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+
+  function readingHelp(book,entry,context,coverage,extractionRunning=false) {
+    const {index}=book;
+    const vocabulary=BookIndex.vocabulary(index);
+    const concept=vocabulary.terms.get(entry.conceptKey) || vocabulary.resolve?.(entry.title.toLowerCase(),entry.sectionId);
+    const evidence=entry.evidence || [];
+    const meaning=BookIndex.meaning(index,concept?.key || entry.title.toLowerCase(),entry.sectionId);
+    const relations=(concept?.relations || []).map(({from,to,page,quote,label,inferred})=>({
+      from:vocabulary.terms.get(from)?.term || from,to:vocabulary.terms.get(to)?.term || to,
+      page,quote,label,kind:inferred ? 'inferred' : 'stated'
+    }));
+    const equations=FormulaExtraction.forConcept(index,entry).map(({page,box,role,layout,context})=>({page,box,role,layout,context}));
+    const chapters=index.groups.map(({title,page,end})=>({title,page,end,...ImportCoverage.range(book.coveragePages || index.pages,page,end)}));
+    return {...context,book:book.title,bookDigest:book.digest,concept:entry.title,evidence,
+      definition:meaning,equations,conceptRelationships:relations,
+      searchCoverage:{extractionRunning,...coverage,chapters}};
+  }
+
+  function exportPreview(book,concept,coverage) {
+    const sources=[...concept.definitions,...concept.inferences,...concept.uses];
+    const anchors=sources.map(({page,position,quote})=>({page,
+      quote:quote || BookIndex.excerpt(book.index.pages[page-1].text,concept.term,260,position)}));
+    const evidence=[...new Map(anchors.map(anchor=>[JSON.stringify([anchor.page,anchor.quote]),anchor])).values()].slice(0,8);
+    const entry={title:concept.term,aliases:concept.aliases,evidence,conceptKey:concept.key,sectionId:concept.uses[0]?.id};
+    const context={instructions:'Use the available textbook evidence and report unchecked or unverified pages when they affect the answer. This export contains the evidence available during import.'};
+    download(readingHelp(book,entry,context,coverage,true),book.title+'.chat-context.json');
+  }
+
+  function create(book,formulaLinks) {
     const root = document.createElement('div');
     const disk = document.documentElement.dataset.notebookStorage === 'disk';
     const store = storage(book.digest, disk);
@@ -87,13 +123,9 @@ const NotebookController = (() => {
         case 'export': {
           await writes;
           const context = action.type === 'context';
-          const content = context ? NotebookData.context(doc, action.id) : doc;
-          const url = URL.createObjectURL(new Blob([JSON.stringify(content, null, context ? 2 : 0)], {type:'application/json'}));
-          const link = document.createElement('a');
-          link.href = url;
-          link.download = book.title + (context ? '.chat-context.json' : '.notebook.json');
-          link.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          const content = context ? readingHelp(book,NotebookData.display(doc).find(entry=>entry.id===action.id),
+            NotebookData.context(doc,action.id),ImportCoverage.summarize(book.index.pages)) : doc;
+          download(content,book.title+(context ? '.chat-context.json' : '.notebook.json'),context);
           return;
         }
         case 'import':
@@ -106,11 +138,11 @@ const NotebookController = (() => {
       return action.id;
     }
     async function initialize() {
-      root.textContent = 'Opening book notebook…';
+      root.textContent = 'Opening notebook…';
       try {
         doc = await read();
         if (disposed) return;
-        if (!doc) {
+        if (!doc || (doc.generation || 0)<(book.index.generation || 0)) {
           const entries = [];
           for (const [i, group] of book.index.groups.entries()) {
             root.textContent = 'Preparing local notes · ' + group.title;
@@ -118,18 +150,24 @@ const NotebookController = (() => {
             if (disposed) return;
             entries.push(...NotebookEngine.seed(book.index, i));
           }
-          doc = NotebookData.validate(NotebookData.create(book, entries), book.digest);
-          try { doc.revision = await store.write(doc); }
-          catch (error) {
-            if (error.status !== 409) throw error;
-            doc = await read();
-            if (!doc) throw error;
+          const generation=book.index.generation || 0;
+          for (let attempt=0;!doc || (doc.generation || 0)<generation;attempt++) {
+            const next=NotebookData.validate(doc ? NotebookRefresh.replace(doc,entries,generation) :
+              {...NotebookData.create(book,entries),generation},book.digest);
+            try {
+              next.revision=await store.write(next);
+              doc=next;
+            } catch (error) {
+              if (error.status!==409 || attempt>=2) throw error;
+              doc=await read();
+              if (disposed) return;
+            }
           }
         }
         if (disposed) return;
         const chapters = book.index.groups.map((group,id) => ({id,title:group.title}));
         view = NotebookView.create({root, getState:() => ({entries:NotebookData.display(doc), chapters, goal:doc.goal,
-          status}), onAction, openFormulas, hasFormulas:page => Boolean(book.index.pages[page-1]?.formulas.length),
+          status}), onAction, formulaLinks,
           sourceLink:page => book.url + '#page=' + page});
         render();
       } catch (error) {
@@ -141,6 +179,7 @@ const NotebookController = (() => {
       }
     }
     return {
+      prepare() { return loading ||= initialize(); },
       open(container) {
         if (root.parentNode !== container) container.replaceChildren(root);
         if (!loading) loading = initialize();
@@ -148,5 +187,5 @@ const NotebookController = (() => {
       dispose() { disposed = true; root.remove(); }
     };
   }
-  return {create};
+  return {create,download,exportPreview};
 })();

@@ -3,7 +3,7 @@
 const fs = require('node:fs/promises');
 const {stdin} = require('node:process');
 const {text} = require('node:stream/consumers');
-const Data = require('./notebook-data.js');
+const Data = require('./src/notebook/notebook-data.js');
 const {createDeskServer} = require('./desk-server.cjs');
 
 const usage = 'node desk-notes.cjs books | find BOOK_DIGEST QUERY | read BOOK_DIGEST CONCEPT_ID | apply EDIT.json (or - for UTF-8 stdin)';
@@ -37,7 +37,7 @@ async function run(args) {
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Desk request failed.');
     if (command === 'books' || edit) return result;
-    if (!result.notebook) throw new Error('Open this PDF in Book notebook to create its notes.');
+    if (!result.notebook) throw new Error('Open this PDF in Notebook to create its notes.');
     const doc = Data.validate(result.notebook, digest);
     if (command === 'read') return Data.context(doc, term);
     const query = term.trim().toLowerCase();

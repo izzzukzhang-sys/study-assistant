@@ -51,10 +51,10 @@
 
 本项目：
 
-- `index.html`、`workspace.js`：首屏、导入后目录、阅读与练习界面。
-- `study.js`：人工编排的 CFA 关系、起点和路线。
-- `book-index.js`：普通教材的章节、术语关系、候选解释和按章节顺序建立的目标。
-- `practice.js`：贴现与 NPV 问题及练习阶段。
+- `index.html`、`src/desk/workspace.js`：首屏、导入后目录、阅读与练习界面。
+- `src/reading/study.js`：人工编排的 CFA 关系、起点和路线。
+- `src/textbook/book-index.js`：普通教材的章节、术语关系、候选解释和按章节顺序建立的目标。
+- `src/reading/practice.js`：贴现与 NPV 问题及练习阶段。
 - `GLOSSARY.md`：阅读计划、当前理解、概念图、候选解释、术语关联的现有含义。
 - `.scratch/first-reading-plan/spec.md`：最初的学习目标及尚未测量的效果指标；其中关于整本提取与持久化尚待实现的旧描述已落后于代码。
 

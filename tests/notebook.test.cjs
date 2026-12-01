@@ -4,9 +4,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const {desk} = require('./notebook-helpers.cjs');
-const Engine = require('../notebook-engine.js');
-const Data = require('../notebook-data.js');
-const Index = require('../book-index.js');
+const Engine = require('../src/notebook/notebook-engine.js');
+const Data = require('../src/notebook/notebook-data.js');
+const Index = require('../src/textbook/book-index.js');
 
 const digest = 'a'.repeat(64);
 const empty = () => Data.create({digest,title:'Test book'}, []);

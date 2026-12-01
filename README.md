@@ -1,6 +1,6 @@
 # Textbook study assistant
 
-Run `npm start` in this folder with Node.js 22 or newer and open [Study Desk](http://127.0.0.1:4173) in Chrome. Choose **Open textbook PDF** or select **Open textbook folder** to list its PDFs in the **Bookshelf**. The desk indexes each selected book locally and saves the PDF and index in this browser. The bookshelf keeps opened books across restarts. To see unopened files from a folder again after restarting, select that folder again.
+Install the dependencies with `npm ci` in this folder with Node.js 22 or newer. Run `npm start` and open [Study Desk](http://127.0.0.1:4173) in Chrome. Choose **Open textbook PDF** or select **Open textbook folder** to list its PDFs in the **Bookshelf**. The desk indexes each selected book locally and saves the PDF and index in this browser. The bookshelf keeps opened books across restarts. To see unopened files from a folder again after restarting, select that folder again.
 
 ## Carry your reading position to another device
 
@@ -8,31 +8,34 @@ With a textbook open, choose **Reading position**. Enter a PDF page and click th
 
 On the other device, open the same PDF, choose **Reading position → Import identity file**, and inspect the marked spot. **Save and resume** keeps that position locally and restores the passage and route when available. To keep your existing place, close the preview or select **Local bookmark**. Notebook edits and practice history have separate storage.
 
-## Extract formulas
+## Find formulas and exercises in the original PDF
 
-In **Reading route**, choose **Extract formulas** for the current passage. You can also open **Page formulas** under a notebook citation when Desk finds a candidate on that page. Change the PDF page number to inspect another page.
+Expand a topic in **Concept map** or open a concept in **Notebook**. A **Formula references** link opens the original PDF page, with the formula location marked when Desk can locate it. Close the preview to return to the topic or notebook entry.
 
-Desk suggests crops for recognizable math symbols in selectable text and for visible material following phrases that introduce an equation. Each suggestion shows the original page pixels, so fractions, subscripts and image-based symbols retain their printed arrangement. Check the crop against the page and choose **Download PNG** to keep it. For a missed or incomplete formula, choose **Select formula region** and select two opposite corners on the preview. This also works on scanned pages and vector drawings. Crops are generated locally from the PDF. Image-based equations are exported as images.
+Open **Exercises** in the sidebar and expand a Reading or chapter. Choose a quiz or question to go to its original page. The PDF remains available in the preview or in a separate tab while you work wherever you prefer.
 
-## Book notebook
+When you reopen an imported book, Desk adds any missing source links using the local PDF. Choose **Save and resume** in the preview when you want to make an opened page your reading position.
 
-1. Choose a PDF in **Bookshelf** and open **Book notebook**. The first visit prepares a local draft from the book’s text. Select a concept and expand **Textbook evidence** to read its cited PDF page.
+## Notebook
+
+1. Choose a PDF in **Bookshelf** and open **Notebook**. The first visit prepares a local draft from the book’s text. Select a concept and expand **Textbook evidence** to read its cited PDF page.
 2. Choose **Edit explanation** to paste an explanation you want to keep, then **Save explanation**. **Add idea** appends a thought, and **Add concept** creates your own entry. Reopen the same PDF to return to its notes.
 3. **Set goal** records what you want to learn and how much detail you want. Use the relevance selector or pin a concept to change its position. Changing the goal clears the old relevance adjustments while retaining pins and edits.
 
 ### Discuss a concept in your usual chat
 
-In Codex, open this project and ask “Use my CFA Book 1 notes to explain covariance. Show me which page uses it.” Codex can read the saved explanation, ideas, learning goal and cited passages. After discussing it, say “Replace the explanation with the last paragraph” or “Append that example as an idea.” Refresh Desk and open **Book notebook** to review the saved version. The original PDF references stay with the concept.
+In Codex, open this project and ask “Use my CFA Book 1 notes to explain covariance. Show me which page uses it.” Codex can read the saved explanation, ideas, learning goal and cited passages. After discussing it, say “Replace the explanation with the last paragraph” or “Append that example as an idea.” Refresh Desk and open **Notebook** to review the saved version. The original PDF references stay with the concept.
 
 In a chat that accepts attachments, select the concept in Desk and choose **Notebook file → Export concept for chat**. Attach that file and discuss it. To keep an answer, ask for a downloadable JSON file containing the completed `editTemplate`. Choose **Notebook file → Import notebook** and select the returned file. Desk applies the change to the indicated book and concept. If the notebook has changed since export, export the current concept before applying an edit.
 
 The local server saves each book under `notebooks/<PDF SHA-256>.json`. Set `DESK_NOTEBOOK_DIR` to change the directory and `DESK_PORT` to change the port. Run one server per notebook directory. If two windows edit the same revision, the second window shows a conflict and loads the current saved data for review. **Notebook file** exports a backup or merges one for the same PDF. An import keeps existing personal edits and combines ideas.
 
-You can also open [index.html](index.html) directly to work offline. In that mode the browser saves notes in IndexedDB. Use notebook export and import to transfer between browser and server storage. For direct Codex writes, use the local server's book notebook.
+You can also open [index.html](index.html) directly to work offline. In that mode the browser saves notes in IndexedDB. Use notebook export and import to transfer between browser and server storage. For direct Codex writes, use the local server's Notebook.
 
 ## Reading an uploaded book
 
-- Expand a contents entry to see a chapter summary and choose a section to study. For the recognized CFA edition, each Reading has a summary based on its modules. Other books use their section headings or an opening sentence when the extracted text supports one. Bookmarks supply the structure when available. The fallback uses chapter headings, then page ranges.
+- While a book is importing, **Open textbook PDF** opens the source. The chapter list shows which parts are ready, still processing, or have pages with unverified text. **Export a concept for chat** lets you search the pages checked so far and download the available evidence and coverage.
+- Expand a contents entry to see a chapter summary and choose a section to study. Desk uses PDF bookmarks or printed contents with verified destinations, then estimates boundaries from headings when needed. The recognized CFA edition has a summary of the modules in each Reading.
 - Use **Search all pages** to find a term across the book. **Explanations first** prioritizes passages with simple definition wording, then typographically emphasized occurrences. **Page order** shows the same matches in their original sequence. Each result includes a source excerpt and PDF page.
 - Select a section in search results to explore it while keeping your study goal and reading order. **Return to next passage** and **Finish and continue** take you back to that route. Selecting a section in the contents still changes the study goal. Progress updates from another window preserve your search cursor and sort selection.
 - From an indexed section, select an emphasized term to trace its uses. Select a shared-term connection to compare extracts from two different sections at their cited pages. These connections show vocabulary in common. A confirmed prerequisite requires additional evidence.
@@ -43,7 +46,11 @@ While the study desk stays open, PDF source links remain usable when you switch 
 
 Open **Concept map** for any indexed textbook. Chapters group the concepts extracted from that PDF. Expand a concept to see its explanation, source pages, and any supported relationships or shared uses in other chapters. Chapters with little extractable text still link to the source.
 
-The original 2027 CFA Level I SchweserNotes Book 1 keeps its hand-mapped topics and two hand-mapped goals, money-weighted return and dividend yield in valuation. Their prerequisite routes supplement the full-book index.
+### Review or change the field profile
+
+Open **Whole book → Field profile** to see the version used for the current extraction. Download a profile to edit its subject match phrases, importance and depth weights, and optional concept cues. Increase `version` when updating the same `id`, or choose a new `id` to add a field. Use **Add or update a profile** to save the JSON in this browser's archive. New imports choose from the latest versions. For an existing book, select a profile and choose **Reprocess textbook**. Saved explanations and ideas keep their source citations, including when Desk needs to retain an earlier entry to preserve an ambiguous match.
+
+For the recognized 2027 CFA Level I SchweserNotes Book 1, **Reading route** lists all 26 textbook Readings under **Study goal**. Choose a Reading, then choose a section of its main text under **Starting point**. Open **Exercises** for quizzes or **Whole book** for review and answer pages. **Guided examples** contains the two prepared routes for money-weighted return and dividend yield in valuation.
 
 On the discounting passage in the money-weighted return route, the pilot offers two original keyed questions. A missed answer shows the calculation and offers a fresh variant. Two correct applications pause repetition. A later browser session offers a fresh project question before the NPV passage, when NPV is next. A miss brings the discounting review forward and preserves earlier practice and reading progress. Practice results stay in this browser.
 
@@ -53,7 +60,7 @@ Answers from concurrent windows are saved separately and merged in a consistent 
 
 ## Local processing
 
-Mozilla PDF.js extracts selectable text, bookmarks and font information locally. The desk builds page-grounded links from emphasized terms, section titles and terms defined in plain English prose. Chat discussions use the context you select in your chat client. A PDF with image-only pages needs a selectable OCR text layer for those pages to be searchable. Page references use one-based PDF page numbers.
+Mozilla PDF.js extracts selectable text, bookmarks and font information locally. When you open Desk through its local server, it also tries to recover English text from image-only pages using Tesseract in the browser. Chapter coverage identifies recovered pages and unverified pages, with links to the source. The OCR runs without an internet connection once the dependencies are installed. Directly opening `index.html` still indexes selectable text. Page references use one-based PDF page numbers.
 
 The desk checks saved indexes before using them. A damaged index is rebuilt from the saved PDF while keeping your reading history. If book-storage reads fail, you can open a PDF for the current session. That temporary import leaves the previously saved book available when storage works again.
 
@@ -72,7 +79,7 @@ npm ci
 npx playwright install chromium
 ```
 
-Alternatively, set `STUDY_CHROME` to an installed Chromium executable. The app itself still opens directly from `index.html`; these dependencies support development tests.
+Alternatively, set `STUDY_CHROME` to an installed Chromium executable. Opening `index.html` directly exercises the offline selectable-text path.
 
 | Command | Coverage |
 | --- | --- |

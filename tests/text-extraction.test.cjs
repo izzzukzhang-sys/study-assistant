@@ -1,12 +1,35 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const BookIndex = require('../book-index.js');
+const BookIndex = require('../src/textbook/book-index.js');
 
 function indexedPages(pages, outline) {
   const records = pages.map(page => ({ terms: [], headings: [], ...page }));
   const groups = BookIndex.makeSections(records, outline);
   return { pages: records, groups, links: BookIndex.mapConnections(records, groups) };
 }
+
+test('unbolded learning objectives and worked examples identify complete, cited terms', () => {
+  const Engine = require('../src/notebook/notebook-engine.js');
+  const pages = [
+    {text:'Learning objective: Calculate and interpret the real exchange rate given two price levels. Real data vary.', terms:['real']},
+    {text:'Worked example: Compute portfolio variance using the asset weights.'}
+  ];
+  const outline = [{title:'Prices',page:1,children:[]},{title:'Risk',page:2,children:[]}];
+  const index = indexedPages(pages,outline);
+  const terms = BookIndex.vocabulary(index).terms;
+  for (const [name, page] of [['real exchange rate',1],['portfolio variance',2]]) {
+    assert.equal(terms.get(name).uses[0].page,page);
+    const concept = Engine.seed(index,page-1).find(item=>item.title.toLowerCase()===name);
+    assert.ok(concept.evidence.some(item=>item.page===page && item.quote.includes(name)));
+    assert.ok(BookIndex.catalog(index).passages[terms.get(name).uses[0].id].terms.includes(name));
+  }
+  assert.equal(terms.has('real'),false);
+  assert.ok(!Engine.seed(index).some(entry=>entry.title.toLowerCase()==='real'));
+  pages[0].text += ' Real means adjusted for the price level.';
+  const supported = indexedPages(pages,outline);
+  assert.equal(BookIndex.vocabulary(supported).terms.get('real').definition.page,1);
+  assert.ok(Engine.seed(supported,0).some(entry=>entry.title.toLowerCase()==='real'));
+});
 
 test('a definition in ordinary prose supplies vocabulary and a cited explanation in another chapter', () => {
   const index = indexedPages([
@@ -19,6 +42,61 @@ test('a definition in ordinary prose supplies vocabulary and a cited explanation
   assert.deepEqual(BookIndex.suggestExplanations(index, 'section-0-0').map(s => [s.term,s.fromPage,s.toPage]),
     [['extinction',1,2]]);
   assert.ok(index.links.some(link => link.term === 'extinction'));
+});
+
+test('a stated definition takes precedence over a use-based meaning and a mention leaves a gap', () => {
+  const pages = [
+    {text:'We use thermal lag to measure the delay between heating and expansion. We record the sample label, too.', terms:['sample label']},
+    {text:'Thermal lag is the delay in the response to a temperature change.'}
+  ];
+  const outline = [{title:'Measurement',page:1,children:[]},{title:'Glossary',page:2,children:[]}];
+  const partial = indexedPages([pages[0]],outline.slice(0,1));
+  const inferred = BookIndex.meaning(partial,'thermal lag');
+  assert.equal(inferred.kind,'inferred');
+  assert.equal(inferred.page,1);
+  assert.match(inferred.interpretation,/thermal lag is used to measure the delay/);
+  assert.equal(inferred.quote,pages[0].text.split(' We record')[0]);
+  assert.equal(BookIndex.meaning(partial,'sample label').kind,'gap');
+  const full = indexedPages(pages,outline);
+  const explicit = BookIndex.meaning(full,'thermal lag','section-0-0');
+  assert.equal(explicit.kind,'stated');
+  assert.equal(explicit.page,2);
+  assert.equal(explicit.quote,pages[1].text);
+});
+
+test('a sourced alias chain and a repeated definition lead to one concept and retain the source pages', () => {
+  const index = indexedPages([
+    {text:'Heat flux (HF) is the energy flow across a surface per unit time.'},
+    {text:'HF is also called surface energy flow. Surface energy flow is the energy flow across a surface per unit time.'},
+    {text:'We measured surface energy flow on the same apparatus.'}
+  ], [1,2,3].map(page=>({title:'Chapter '+page,page,children:[]})));
+  const {terms,resolve} = BookIndex.vocabulary(index);
+  const entry = terms.get('heat flux');
+  assert.equal(terms.size,1);
+  assert.deepEqual(entry.aliases,['HF','surface energy flow']);
+  assert.deepEqual(entry.uses.map(use=>use.page),[1,2,3]);
+  assert.equal(resolve('hf'),entry);
+  assert.equal(resolve('surface energy flow'),entry);
+  assert.equal(BookIndex.meaning(index,'surface energy flow','section-1-0').page,2);
+});
+
+test('calculation prose links cited inputs and explicit operations while ordinary plurals share their concept', () => {
+  const index = indexedPages([
+    {text:'Covariance is a measure of joint variability. Variance is a measure of dispersion. '+
+      'The formula is: The standard deviation is the square root of the variance. '+
+      'Portfolio risk is calculated using covariances between pairs of returns and the variances of individual returns.',
+      terms:['portfolio risk','covariances','variances','standard deviation','measurement']}
+  ],[{title:'Risk',page:1,children:[]}]);
+  const {terms,resolve} = BookIndex.vocabulary(index);
+  assert.equal(resolve('covariances'),terms.get('covariance'));
+  assert.equal(resolve('variances'),terms.get('variance'));
+  const inputs = terms.get('portfolio risk').relations;
+  assert.deepEqual(inputs.map(edge=>[edge.to,edge.label,edge.page]),[
+    ['covariance','is calculated using',1],['variance','is calculated using',1]
+  ]);
+  const [operation] = terms.get('standard deviation').relations;
+  assert.equal(operation.to,'variance');
+  assert.match(operation.quote,/square root of the variance/);
 });
 
 test('bookmark ranges retain a section continuation before the next heading on a later page', () => {

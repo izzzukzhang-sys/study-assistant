@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const BookIndex = require('../book-index.js');
+const BookIndex = require('../src/textbook/book-index.js');
 
 const page = (text, terms=[], headings=[]) => ({text, terms, headings});
 

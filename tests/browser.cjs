@@ -30,6 +30,20 @@ test('the sidebar switches views without idle import or catalog statistics and c
   assert.equal(await menu.getAttribute('aria-expanded'),'false');
   assert.ok(await page.getByLabel('Study goal').isVisible());
   assert.equal(await page.locator(':focus').getAttribute('id'),'sidebar-toggle');
+  const goal = page.getByLabel('Study goal');
+  const textbookReadings = await goal.locator('optgroup[label="Textbook readings"] option').allTextContents();
+  assert.deepEqual(textbookReadings.map(label=>Number(label.match(/^Reading (\d+)\b/)[1])),
+    Array.from({length:26},(_,i)=>i+1));
+  assert.equal(await goal.locator('option:checked').textContent(),textbookReadings[0]);
+  assert.deepEqual(await goal.locator('optgroup[label="Guided examples"] option').allTextContents(),
+    ['Money-weighted return','Dividend yield in valuation']);
+  await goal.selectOption({label:textbookReadings[7]});
+  const start = page.getByLabel('Starting point');
+  assert.doesNotMatch((await start.locator('option').allTextContents()).join('\n'),/key concepts?|quiz|answer key/i);
+  const secondModule = (await start.locator('option').allTextContents()).find(label=>/^Module 8\.2\b/.test(label));
+  assert.ok(secondModule);
+  await start.selectOption({label:secondModule});
+  assert.equal(await page.locator('#passage-title').textContent(),secondModule);
   await menu.click();
   await page.keyboard.press('Escape');
   assert.equal(await menu.getAttribute('aria-expanded'),'false');
@@ -44,6 +58,7 @@ test('the map expands all readings and concept correlation follows cited relatio
   await page.getByLabel('Open textbook PDF').setInputFiles(cfaPDF);
   await waitForBook(page);
   await page.getByRole('button', { name: 'Reading route', exact: true }).click();
+  await page.getByLabel('Study goal').selectOption('portfolio');
   await page.getByLabel('Starting point').selectOption('fundamentals');
   await page.getByRole('button', { name: 'Concept map', exact: true }).click();
 
@@ -90,7 +105,7 @@ test('the map expands all readings and concept correlation follows cited relatio
   assert.ok(await correlationTab.isVisible());
   await correlationTab.click();
   const correlation = page.getByRole('region',{name:'Concept correlation'});
-  await correlation.getByRole('searchbox',{name:'Search vocabulary'}).fill('IRR');
+  await correlation.getByRole('searchbox',{name:'Search concepts'}).fill('IRR');
   await correlation.getByRole('list',{name:'Vocabulary results'}).getByRole('button',{name:'Internal rate of return',exact:true}).click();
   await correlation.getByRole('heading',{name:'Internal rate of return',exact:true}).waitFor();
   assert.match(await correlation.getByRole('region',{name:'Definition'}).innerText(),/net present value.*zero/);
@@ -105,7 +120,7 @@ test('the map expands all readings and concept correlation follows cited relatio
   await popup.close();
   assert.ok(await correlation.getByRole('heading',{name:'Net present value',exact:true}).isVisible());
 
-  await correlation.getByRole('searchbox',{name:'Search vocabulary'}).fill('correlation coefficient');
+  await correlation.getByRole('searchbox',{name:'Search concepts'}).fill('correlation coefficient');
   await correlation.getByRole('list',{name:'Vocabulary results'}).getByRole('button',{name:'Correlation coefficient',exact:true}).click();
   await connections.getByRole('button',{name:'Covariance',exact:true}).waitFor();
   assert.ok(await connections.getByRole('button',{name:'Portfolio risk',exact:true}).isVisible());
@@ -142,6 +157,7 @@ test('a reader can reopen the desk and their attached edition at the next unfini
   await page.getByLabel('Search all pages').fill('dividend yield');
   assert.ok(await page.locator('#book-results').getByRole('link',{name:'PDF p. 19',exact:true}).isVisible());
   await page.getByRole('button',{name:'Reading route',exact:true}).click();
+  await page.getByLabel('Study goal').selectOption('portfolio');
   await page.getByLabel('Starting point').selectOption('fundamentals');
   await page.getByRole('button', { name: /View connection evidence.*inferred/ }).first().click();
   await page.getByRole('button', { name: 'Close', exact: true }).click();

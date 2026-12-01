@@ -18,23 +18,29 @@ const NotebookView = (() => {
   const sortEntries = (a,b) => Number(Boolean(b.pinned))-Number(Boolean(a.pinned)) || priority(b)-priority(a) || a.title.localeCompare(b.title);
   const normalize = text => String(text || '').trim().toLowerCase();
 
-  function create({root, getState, onAction, sourceLink, hasFormulas, openFormulas}) {
+  function create({root, getState, onAction, sourceLink, formulaLinks}) {
     const shell = document.createElement('section');
     shell.className = 'nb-shell';
-    shell.setAttribute('aria-label','Book notebook');
+    shell.setAttribute('aria-label','Notebook');
     let query = '', filter = '', selected = '', limit = pageSize, panel = '';
     let editor = '', showAnswer = true, notice = '', failed = false;
     let nameDraft = '', newTextDraft = '', goalDraft = '';
     const explanationDrafts = new Map(), ideaDrafts = new Map(), openDetails = new Set(), saving = new Set();
-    let state, entries, byId, byTitle, incoming;
+    let state, entries, byId, byTitle, byConcept, incoming;
 
     function data() {
       state = getState();
       entries = [...state.entries].sort(sortEntries);
       byId = new Map(entries.map(entry => [entry.id, entry]));
       byTitle = new Map();
+      byConcept = new Map();
       incoming = new Map();
       for (const entry of entries) {
+        if (entry.conceptKey) {
+          const matches = byConcept.get(entry.conceptKey) || [];
+          matches.push(entry);
+          byConcept.set(entry.conceptKey,matches);
+        }
         for (const name of [entry.title, ...(entry.aliases || [])]) {
           const key = normalize(name);
           const matches = byTitle.get(key) || [];
@@ -42,7 +48,7 @@ const NotebookView = (() => {
           byTitle.set(key,matches);
         }
         for (const rel of entry.relations || []) {
-          const key = normalize(rel.target);
+          const key = rel.targetKey ? ['concept',rel.targetKey].join('/') : normalize(rel.target);
           const matches = incoming.get(key) || [];
           matches.push({entry, rel});
           incoming.set(key,matches);
@@ -65,15 +71,15 @@ const NotebookView = (() => {
     }
     function catalog(items) {
       if (!items.length) return '<p class="nb-empty">'+(entries.length?'No matching concepts.':'This book has no concepts yet.')+'</p>';
-      return '<ul class="nb-list">'+items.slice(0,limit).map(entry=>{
+      return '<ul class="concept-list nb-list" aria-label="Concepts">'+items.slice(0,limit).map(entry=>{
         const active = entry.id===selected;
-        return '<li><button type="button" data-nb-select="'+esc(entry.id)+'" aria-pressed="'+active+'">'+
+        return '<li><button type="button" class="concept-list-entry" data-nb-select="'+esc(entry.id)+'" aria-pressed="'+active+'">'+
           '<span class="nb-list-title">'+(entry.pinned?'<span class="nb-pinned-marker" role="img" aria-label="Pinned" title="Pinned"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-pin"/></svg></span>':'')+esc(entry.title)+'</span>'+
           '<small>'+esc(singular[tierOf(entry)] || 'Concept')+'</small></button></li>';
       }).join('')+'</ul>'+(items.length>limit?'<button type="button" class="text-action nb-more" data-nb-action="more">Show more concepts</button>':'');
     }
     function header() {
-      return '<header class="nb-head"><h1>Book notebook</h1><div class="nb-tools">'+
+      return '<header class="nb-head"><h1>Notebook</h1><div class="nb-tools">'+
         tool('new','Add concept','primary')+tool('file','Notebook file')+'</div></header>'+
         (panel==='new' ? '<form class="nb-box nb-form" data-nb-form="add"><h2>Add concept</h2>'+
           '<label>Concept name<input name="name" required maxlength="300" value="'+esc(nameDraft)+'"></label>'+
@@ -89,15 +95,13 @@ const NotebookView = (() => {
     }
     function navigator(items) {
       return '<aside class="nb-nav" aria-label="Notebook concepts"><label class="nb-field">Find a concept<span class="search-input"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-search"/></svg><input name="search" type="search" value="'+esc(query)+'"></span></label>'+
-        '<label class="nb-field">Show<select name="tier"><option value="">All concepts</option>'+
+        '<label class="nb-field">Show<select name="tier" class="plan-picker"><option value="">All concepts</option>'+
         Object.entries({...tiers,pinned:'Pinned'}).map(([key,name])=>'<option value="'+key+'"'+(filter===key?' selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label>'+
         '<div class="nb-count" id="nb-count">'+items.length+' '+(items.length===1?'concept':'concepts')+'</div><div id="nb-list">'+catalog(items)+'</div></aside>';
     }
     function citations(entry) {
       return (entry.evidence || []).filter(item=>item.quote).map(item=>
-        '<blockquote>'+esc(item.quote)+'<footer>'+link(item.page)+
-        (hasFormulas(item.page) ? ' · <button type="button" class="text-action" data-formula-page="'+item.page+'">Page formulas</button>' : '')+
-        '</footer></blockquote>').join('');
+        '<blockquote>'+esc(item.quote)+'<footer>'+link(item.page)+'</footer></blockquote>').join('');
     }
     function grades(label, dimensions, values) {
       if (!Array.isArray(values) || !values.length) return '';
@@ -111,24 +115,31 @@ const NotebookView = (() => {
     }
     function related(entry) {
       const lines=(entry.relations || []).map(rel=>{
-        const named = byTitle.get(normalize(rel.target)) || [];
+        const named = (rel.targetKey ? byConcept.get(rel.targetKey) : byTitle.get(normalize(rel.target))) || [];
         const matches = named.filter(note=>note.groupIndex===entry.groupIndex);
         const target = matches.length===1 ? matches[0] : (named.length===1 ? named[0] : null);
-        return '<li>'+esc(relationLabels[rel.type] || 'Related to')+' '+
+        return '<li>'+esc(rel.label || relationLabels[rel.type] || 'Related to')+' '+
           (target && target.id!==entry.id?jump(target):esc(rel.target))+
-          (rel.reason?'<p>'+esc(rel.reason)+'</p>':'')+(rel.page?link(rel.page):'')+'</li>';
+          relationSource(rel)+'</li>';
       });
       const neighbors = new Map();
-      for (const name of [entry.title,...(entry.aliases || [])]) {
-        for (const item of incoming.get(normalize(name)) || []) {
-          if (item.entry.id!==entry.id && (item.entry.groupIndex===entry.groupIndex || byTitle.get(normalize(name))?.length===1)) neighbors.set(item.entry.id,item);
+      const lookup = [entry.title,...(entry.aliases || [])].map(name=>[normalize(name),byTitle.get(normalize(name))]);
+      if (entry.conceptKey) lookup.push(['concept/'+entry.conceptKey,byConcept.get(entry.conceptKey)]);
+      for (const [key,targets] of lookup) {
+        for (const item of incoming.get(key) || []) {
+          if (item.entry.id!==entry.id && (item.entry.groupIndex===entry.groupIndex || targets?.length===1)) neighbors.set(item.entry.id,item);
         }
       }
       for (const {entry:neighbor,rel} of neighbors.values()) {
-        lines.push('<li>'+esc(rel.type==='prerequisiteFor'?'Builds on':rel.type==='conditionFor'?'Condition':'Supported by')+' '+jump(neighbor)+
-          (rel.reason?'<p>'+esc(rel.reason)+'</p>':'')+(rel.page?link(rel.page):'')+'</li>');
+        const heading = rel.label ? jump(neighbor)+' '+esc(rel.label)+' '+esc(entry.title) :
+          esc(rel.type==='prerequisiteFor'?'Builds on':rel.type==='conditionFor'?'Condition':'Supported by')+' '+jump(neighbor);
+        lines.push('<li>'+heading+relationSource(rel)+'</li>');
       }
       return lines.length?details('related-'+entry.id,'Related concepts ('+lines.length+')','<ul class="nb-related">'+lines.join('')+'</ul>'):'';
+    }
+    function relationSource(rel) {
+      return (rel.label?'<p>'+(rel.inferred?'Inferred connection':'Stated connection')+'</p>':'')+
+        (rel.reason?'<p>'+esc(rel.reason)+'</p>':'')+(rel.page?link(rel.page):'');
     }
     function jump(entry) {
       return '<button type="button" class="text-action" data-nb-jump="'+esc(entry.id)+'">'+esc(entry.title)+'</button>';
@@ -137,7 +148,7 @@ const NotebookView = (() => {
       if (!entry) return '<article class="nb-detail"><h2>Choose a concept</h2><p class="nb-caption">'+
         (entries.length?'Select a concept from the notebook.':'Add your first concept.')+'</p></article>';
       const id = entry.id, edit = editor==='explanation', custom = entry.origin==='personal', pending = entry.tier==='pending';
-      const chapter = state.chapters?.find(ch=>String(ch.id)===String(entry.groupIndex));
+      const chapter = !entry.retained && state.chapters?.find(ch=>String(ch.id)===String(entry.groupIndex));
       const edited = entry.generatedExplanation && entry.generatedExplanation !== entry.explanation;
       const quoteHTML = citations(entry);
       return '<article class="nb-detail" aria-labelledby="nb-entry-title"><div class="nb-kicker">'+esc(singular[tierOf(entry)] || 'Concept')+
@@ -146,6 +157,7 @@ const NotebookView = (() => {
         '<button type="button" class="nb-pin" data-nb-action="pin" aria-pressed="'+Boolean(entry.pinned)+'" aria-label="'+(entry.pinned?'Unpin':'Pin')+' concept"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-pin"/></svg></button></div>'+
         '<div class="nb-metrics"><span>'+esc(origins[entry.origin] || entry.origin)+'</span>'+
         (!custom&&!pending?'<span>Importance <b>'+scoreText(entry.importance)+'</b></span><span>Depth <b>'+scoreText(entry.depth)+'</b> · '+esc(depthLabels[entry.depthLevel] || '')+'</span>':'')+'</div>'+
+        (entry.retained?'<p class="nb-caption">Saved from an earlier extraction. Check the original PDF citations.</p>':'')+
         (pending?'<p class="nb-alert">'+esc(entry.reviewReason || 'Source evidence needs review.')+'</p>':'')+
         (entry.question?'<section class="nb-recall"><h3>Recall</h3><p>'+esc(entry.question)+'</p>'+
           '<button type="button" class="text-action" data-nb-action="recall" aria-expanded="'+showAnswer+'">'+(showAnswer?'Hide explanation':'Show explanation')+'</button></section>':'')+
@@ -156,9 +168,11 @@ const NotebookView = (() => {
             '<p class="nb-prose">'+esc(entry.explanation || 'Add an explanation in your own words.')+'</p>')+'</section>':'')+
         (edited && (showAnswer || !entry.question)?details('candidate-'+id,'Extracted explanation','<p class="nb-prose">'+esc(entry.generatedExplanation)+'</p>'+tool('candidate','Edit this version','text-action')):'')+
         (quoteHTML?details('source-'+id,'Textbook evidence',quoteHTML):'')+
+        formulaLinks(entry)+
         related(entry)+
         (!custom && (entry.importanceGrades?.length || entry.depthGrades?.length)?details('grades-'+id,'Scoring details',
-          grades('Importance',NotebookEngine.importanceDimensions,entry.importanceGrades)+grades('Explanation depth',NotebookEngine.depthDimensions,entry.depthGrades)):'')+
+          grades('Importance',NotebookEngine.dimensions(entry.profileWeights,'importance',NotebookEngine.importanceDimensions),entry.importanceGrades)+
+          grades('Explanation depth',NotebookEngine.dimensions(entry.profileWeights,'depth',NotebookEngine.depthDimensions),entry.depthGrades)):'')+
         '<label class="nb-priority">Study goal relevance<select name="boost"'+(!state.goal?' disabled':'')+'>'+
           [[0,'No adjustment'],[8,'Helpful · +8'],[15,'Directly relevant · +15']].map(([n,label])=>'<option value="'+n+'"'+((entry.boost || 0)===n?' selected':'')+'>'+label+'</option>').join('')+'</select>'+
           (!custom&&!pending?'<small>Study priority '+scoreText(priority(entry))+'</small>':'')+'</label>'+
@@ -229,7 +243,6 @@ const NotebookView = (() => {
     shell.addEventListener('click', event => {
       const target = event.target.closest('button');
       if (!target) return;
-      if (target.hasAttribute('data-formula-page')) return openFormulas(Number(target.dataset.formulaPage));
       if (target.hasAttribute('data-nb-select')) return choose(target.dataset.nbSelect,false);
       if (target.hasAttribute('data-nb-jump')) return choose(target.dataset.nbJump,true);
       const action=target.dataset.nbAction, entry=byId.get(selected);

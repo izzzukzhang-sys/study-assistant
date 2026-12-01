@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const Practice = require('../practice.js');
+const Practice = require('../src/reading/practice.js');
 
 const attempt = (id, time, session, correct = true) => ({
   id, time, session, correct, unaided: true, explanation: 'Stored calculation feedback.'

@@ -3,12 +3,13 @@
 const BookSource = {
   digest: '17f6dfc8a2a433addd511f17d9654a5a5e4948fe76cc2297d65bd3713b575f94',
 
-  async connect({input, folder, shelf, shelfLabel, status}, activate) {
+  async connect({input, folder, shelf, shelfLabel, status}, activate, preview) {
     let database;
     let activeDigest;
     let busy = false;
     const books = new Map(), folderBooks = new Map();
     const sourceURLs = new Map();
+    const referenceCache = new Map();
     const report = message => { status.textContent = message; };
     const titleOf = file => (file.name || 'Uploaded textbook').replace(/\.pdf$/i,'');
     function setBusy(value) {
@@ -66,11 +67,15 @@ const BookSource = {
     };
     function usableIndex(index) {
       const strings = values => Array.isArray(values) && !values.includes(undefined) && values.every(value => typeof value === 'string');
-      if (!index || index.version !== BookIndex.version || !Array.isArray(index.pages) || !index.pages.length ||
+      if (!index || ![4,BookIndex.version].includes(index.version) || !Array.isArray(index.pages) || !index.pages.length ||
           !Array.isArray(index.groups) || !index.groups.length || !Array.isArray(index.links)) return false;
+      if (index.profile) {
+        try { FieldProfiles.validate(index.profile); } catch { return false; }
+      }
       for (const page of index.pages) {
         if (!page || typeof page.text !== 'string' || !strings(page.terms) || !strings(page.headings) ||
-            !Array.isArray(page.formulas) || !page.formulas.every(FormulaExtraction.valid)) return false;
+            !Array.isArray(page.formulas) || !page.formulas.every(region=>FormulaExtraction.valid(index.version===4 ?
+              {layout:'display',role:'unverified',context:'',...region} : region))) return false;
       }
       if (index.readable !== index.pages.filter(page => page.text.length > 0).length) return false;
       const range = (start,end,first,last) => Number.isInteger(start) && Number.isInteger(end) && start>=first && end>=start && end<=last;
@@ -102,7 +107,44 @@ const BookSource = {
       }
       return true;
     }
-    async function open(file, digest, restoring) {
+    function preservePassageIDs(next, previous) {
+      if (!previous) return;
+      const identity=(group,section)=>JSON.stringify([group.title,section.name,section.page]);
+      const old=new Map(previous.groups.flatMap(group=>group.sections.map(section=>[identity(group,section),section.id])));
+      const allocated=new Set(old.values());
+      const used=new Set();
+      const remapped=new Map();
+      let counter=previous.groups.length;
+      for (const group of next.groups) for (const section of group.sections) {
+        const original=section.id;
+        const stable=old.get(identity(group,section));
+        if (stable && !used.has(stable)) section.id=stable;
+        else if (allocated.has(original)) {
+          do { section.id='section-'+counter+++'-0'; } while (allocated.has(section.id));
+        }
+        allocated.add(section.id);
+        used.add(section.id);
+        remapped.set(original,section.id);
+      }
+      for (const link of next.links) {
+        link.from=remapped.get(link.from);
+        link.to=remapped.get(link.to);
+      }
+    }
+    function cachedReferences(key,valid,build) {
+      if (!referenceCache.has(key)) referenceCache.set(key,(async()=>{
+        const saved=await read(key);
+        if (valid(saved)) return saved;
+        const references=await build();
+        if (database) {
+          try { database.transaction('pdfs','readwrite').objectStore('pdfs').put(references,key); }
+          catch { /* Source links are still available for this session. */ }
+        }
+        return references;
+      })().catch(error=>{referenceCache.delete(key); throw error;}));
+      return referenceCache.get(key);
+    }
+    async function open(file, digest, restoring, profile) {
       let bytes;
       if (!digest) {
         bytes=new Uint8Array(await file.arrayBuffer());
@@ -110,26 +152,66 @@ const BookSource = {
         digest=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
       }
       const key='book-index/'+BookIndex.version+'/'+digest;
-      let index=await read(key);
-      const alreadyIndexed=usableIndex(index);
-      if (!alreadyIndexed) {
+      const current=await read(key);
+      const previous=usableIndex(current) ? current : await read('book-index/4/'+digest);
+      const alreadyIndexed=usableIndex(previous);
+      let index=alreadyIndexed ? previous : null;
+      if (index?.version===4) {
+        index={...index,pages:index.pages.map(page=>({...page,formulas:page.formulas.map(region=>({
+          layout:'display',role:'unverified',context:'',...region
+        }))}))};
+      }
+      function bookInfo() {
+        if (!sourceURLs.has(digest)) sourceURLs.set(digest,URL.createObjectURL(file));
+        return {url:sourceURLs.get(digest),digest,title:titleOf(file),reprocess:selected=>choose(file,digest,null,selected)};
+      }
+      const extracting=!alreadyIndexed || Boolean(profile);
+      if (profile && !database) throw new Error('Book storage is unavailable. Reopen the book when storage is available to reprocess it.');
+      if (extracting) {
         report('Opening the PDF…');
-        index=await PDFReader.indexPDF(bytes || new Uint8Array(await file.arrayBuffer()),report);
+        index=await PDFReader.indexPDF(bytes || new Uint8Array(await file.arrayBuffer()),report,
+          preview && (partial=>preview({...bookInfo(),...partial})));
+        index.profile=profile || FieldProfiles.choose(titleOf(file),index);
+        if (profile) {
+          preservePassageIDs(index,alreadyIndexed ? previous : null);
+          index.generation=(previous?.generation || 0)+1;
+        }
       }
       let saved=Boolean(database);
-      if (database && (!restoring || !alreadyIndexed)) {
+      if (database && (!restoring || extracting)) {
         try {
           await new Promise((resolve,reject)=>{
             const tx=database.transaction('pdfs','readwrite'), store=tx.objectStore('pdfs');
-            tx.oncomplete=resolve; tx.onabort=()=>reject(tx.error);
-            if (!restoring) store.put(file,digest);
-            if (!alreadyIndexed) store.put(index,key);
-            store.put(digest,'active-book');
+            let changed=false;
+            tx.oncomplete=resolve;
+            tx.onabort=()=>reject(changed ? new Error('This book was reprocessed in another window. Reopen it to see the latest extraction.') : tx.error);
+            const latest=store.get(key);
+            latest.onsuccess=()=>{
+              if (extracting && (latest.result?.generation || 0)!==(current?.generation || 0)) {
+                changed=true;
+                tx.abort();
+                return;
+              }
+              if (!restoring) store.put(file,digest);
+              if (extracting) store.put(index,key);
+              store.put(digest,'active-book');
+            };
           });
-        } catch { saved=false; }
+        } catch (error) { if (profile) throw error; saved=false; }
       }
-      if (!sourceURLs.has(digest)) sourceURLs.set(digest,URL.createObjectURL(file));
-      activate({url:sourceURLs.get(digest),digest,index,title:titleOf(file),showContents:!restoring || !alreadyIndexed});
+      const info=bookInfo();
+      const exerciseKey='textbook-exercises/'+TextbookExercises.version+'/'+index.version+'/'+(index.generation || 0)+'/'+digest;
+      if (index.version===4) {
+        const valid=pages=>Array.isArray(pages) && pages.length===index.pages.length && pages.every(regions=>
+          Array.isArray(regions) && regions.every(FormulaExtraction.valid));
+        const regions=await cachedReferences('legacy-formula-references/1/'+digest,valid,
+          ()=>PDFReader.locateFormulas(info.url,index.pages)).catch(()=>null);
+        if (regions) index.pages.forEach((page,i)=>{page.formulas=regions[i];});
+      }
+      const exercises=cachedReferences(exerciseKey,groups=>TextbookExercises.valid(groups,index.pages.length),
+        ()=>TextbookExercises.locate(index,info.url));
+      await activate({...info,index,exercises,
+        reprocessed:Boolean(profile),showContents:!restoring || extracting});
       books.set(digest,file);
       activeDigest=digest;
       report(saved ? '' : 'Available for this session.');
@@ -139,14 +221,14 @@ const BookSource = {
       else if (error?.name==='InvalidPDFException') report('This file could not be read as a PDF. Choose a valid PDF.');
       else report(error?.message || 'Could not index this PDF. Choose the file again.');
     }
-    async function choose(file, digest, folderKey) {
+    async function choose(file, digest, folderKey, profile) {
       if (busy || !file) return;
       setBusy(true);
       report('Opening the PDF…');
       try {
-        await open(file,digest,false);
+        await open(file,digest,false,profile);
         if (folderKey) folderBooks.delete(folderKey);
-      } catch (error) { showError(error); }
+      } catch (error) { preview?.(null); showError(error); }
       finally { renderShelf(); setBusy(false); }
     }
     setBusy(true);
@@ -160,7 +242,7 @@ const BookSource = {
       const digest=await read('active-book') || this.digest;
       const file=books.get(digest) || await read(digest);
       if (file instanceof Blob) await open(file,digest,true);
-    } catch (error) { showError(error); }
+    } catch (error) { preview?.(null); showError(error); }
     finally { renderShelf(); setBusy(false); }
     input.onchange=()=>{
       const file=input.files[0];

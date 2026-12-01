@@ -38,7 +38,7 @@ test('CFA Book 1 opens a disk notebook and retains a cited personal revision on 
   assert.equal(await page.locator('#nb-entry-title').textContent(), title);
 });
 
-test('a notebook citation on CFA PDF page 191 opens the three printed risk formulas', {timeout:180000}, async t => {
+test('CFA formula links and Reading exercise lists reach their original PDF positions', {timeout:180000}, async t => {
   const {url} = await desk(t);
   const context = await (await browserProfile(t))();
   await context.setOffline(false);
@@ -47,15 +47,55 @@ test('a notebook citation on CFA PDF page 191 opens the three printed risk formu
   await page.waitForFunction(() => !document.querySelector('#attach').disabled);
   await page.locator('#attach').setInputFiles(cfaPDF);
   await waitForBook(page);
+  const dialog=page.locator('#position-dialog');
+  const marker=dialog.locator('#position-region:visible');
+  const close=()=>dialog.getByRole('button',{name:'Close reading position'}).click();
+  await page.locator('#concept-tab').click();
+  await page.getByRole('button',{name:'Reading 1: Asset returns'}).click();
+  const reading=page.getByRole('region',{name:'Selected reading'});
+  await reading.getByText('Annualized return',{exact:true}).click();
+  const annual=reading.getByRole('link',{name:'Open formula · PDF p. 22',exact:true});
+  assert.match(await annual.getAttribute('href'),/#page=22$/);
+  await annual.click();
+  await marker.waitFor();
+  assert.equal(await dialog.locator('#position-page').inputValue(),'22');
+  await close();
+  assert.ok(await annual.isVisible());
+
+  await page.locator('#exercises-tab').click();
+  const exercises=page.locator('.textbook-exercises');
+  const readingEight=exercises.locator('details').filter({hasText:'Reading 8 The Return and Risk of a Financial Portfolio'});
+  await readingEight.locator('summary').click();
+  assert.equal(await exercises.locator('details').count(),26);
+  assert.equal(await exercises.locator('.exercise-set').count(),55);
+  const quizEightTwo=readingEight.locator('.exercise-set').filter({hasText:'Module Quiz 8.2'});
+  assert.deepEqual(await readingEight.getByRole('heading',{level:3}).allTextContents(),[191,193,200,206,210,214,218]
+    .map((page,i)=>'Module Quiz 8.'+(i+1)+' · PDF p. '+page));
+  await quizEightTwo.getByRole('link',{name:'Question 2 · PDF p. 193'}).click();
+  await marker.waitFor();
+  assert.equal(await dialog.locator('#position-page').inputValue(),'193');
+  await close();
+  const continued=exercises.locator('details').filter({hasText:'Reading 23 Working Capital and Liquidity'});
+  await continued.locator('summary').click();
+  await continued.getByRole('link',{name:'Question 3 · PDF p. 426'}).click();
+  await marker.waitFor();
+  assert.equal(await dialog.locator('#position-page').inputValue(),'426');
+  await close();
+
   await page.locator('#notebook-tab').click();
+  const search = page.locator('.nb-nav [name=search]');
+  await search.fill('expected variance');
+  const workedTerm = page.locator('[data-nb-select]').filter({has:page.getByText('expected variance',{exact:true})});
+  await workedTerm.first().click();
+  await page.getByText('Textbook evidence',{exact:true}).click();
+  await page.locator('.nb-detail blockquote').filter({hasText:/expected return and expected variance/i})
+    .getByRole('link',{name:'PDF p. 192',exact:true}).waitFor();
   await page.locator('.nb-nav [name=search]').fill('variance of portfolio returns');
   await page.locator('.nb-list button').filter({hasText:/variance of portfolio returns/i}).first().click();
-  await page.getByText('Textbook evidence',{exact:true}).click();
-  const citation = page.locator('.nb-detail blockquote').filter({has:page.locator('a[href$="#page=191"]')}).first();
-  await citation.getByRole('button',{name:'Page formulas'}).click();
-  const figures=page.locator('.formula-list figure');
-  await figures.nth(2).waitFor();
-  assert.equal(await figures.count(),3);
-  assert.equal(await page.locator('#position-page').inputValue(),'191');
-  assert.match(await figures.nth(1).innerText(),/two-asset portfolio/i);
+  const equations=page.getByRole('region',{name:'Formula references'});
+  const portfolio=equations.locator('a[href$="#page=191"]');
+  assert.equal(await portfolio.count(),2);
+  await portfolio.first().click();
+  await marker.waitFor();
+  assert.equal(await dialog.locator('#position-page').inputValue(),'191');
 });
