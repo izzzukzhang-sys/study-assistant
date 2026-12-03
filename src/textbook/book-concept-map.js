@@ -4,7 +4,7 @@ const BookConceptMap = (() => {
   const topics = {
     returns: {
       name: 'Returns and valuation', readings: [1, 2, 3, 4],
-      concepts: ['holding-period', 'present', 'money']
+      concepts: ['holding-period', 'annual-return', 'present', 'money']
     },
     statistics: {
       name: 'Statistics and portfolio risk', readings: [5, 6, 7, 8, 9, 10, 11],
@@ -38,6 +38,8 @@ const BookConceptMap = (() => {
   const concepts = {
     'holding-period': {name: 'Holding-period return', page: 19,
       summary: 'The return over the period an asset is held, including the price change and any income it paid.'},
+    'annual-return': {name: 'Annualized return', page: 22, aliases:['annualized returns','annual return'],
+      summary: 'Expresses the return over a holding period as a one-year equivalent using compounding.'},
     present: {summary: 'The value today of a future payment, found by discounting it at the required rate.'},
     money: {summary: 'The internal rate of return on an investor’s cash flows. The amount and timing of contributions and withdrawals affect it.'},
     income: {summary: 'The portion of an investment’s return that comes from cash payments such as interest or dividends.'},
@@ -49,7 +51,7 @@ const BookConceptMap = (() => {
       summary: 'Covariance describes how two asset returns vary together. It equals their correlation multiplied by both returns’ standard deviations.'},
     correlation: {name: 'Correlation coefficient', page: 105,
       summary: 'Correlation measures the strength and direction of a linear relationship on a scale from −1 to +1.'},
-    'portfolio-risk': {name: 'Portfolio risk', page: 191,
+    'portfolio-risk': {name: 'Portfolio risk', page: 191, aliases:['portfolio variance','variance of portfolio returns','standard deviation'],
       summary: 'Portfolio variance depends on asset weights, individual asset variances, and covariances between asset pairs.'},
     'perfect-competition': {name: 'Perfect competition', page: 289,
       summary: 'Many firms sell an identical product, entry barriers are low, and each firm takes the market price as given.'},
@@ -91,11 +93,16 @@ const BookConceptMap = (() => {
       pdfLink(id, conceptName(id) + ' · ' + Study.pageLabel(id));
   }
 
-  function conceptList(ids, pdfLink) {
+  function conceptList(ids, pdfLink, formulaLinks) {
     if (!ids.length) return '';
-    return '<h4>Key concepts</h4><ul class="book-map-concept-list" aria-label="Key concepts">' + ids.map(id =>
-      '<li><details name="topic-concepts"><summary>' + conceptName(id) + '</summary><p>' +
-      concepts[id].summary + '</p>' + reference(id, pdfLink) + '</details></li>').join('') + '</ul>';
+    return '<h4>Key concepts</h4><ul class="book-map-concept-list" aria-label="Key concepts">' + ids.map(id => {
+      const {summary,aliases,page}=concepts[id];
+      const passage=Study.passages[id];
+      const preferredPage=page || passage.page;
+      return '<li><details name="topic-concepts"><summary>' + conceptName(id) + '</summary><p>' + summary + '</p>' +
+        formulaLinks({title:conceptName(id),aliases,preferredPage,evidence:[{page:preferredPage}]}) +
+        reference(id, pdfLink) + '</details></li>';
+    }).join('') + '</ul>';
   }
 
   function disclosure(id, label, content, className = '') {
@@ -104,14 +111,14 @@ const BookConceptMap = (() => {
       content + '</div></div></section>';
   }
 
-  function bookOneTopics(index, pdfLink, escapeHTML) {
+  function bookOneTopics(index, pdfLink, escapeHTML, formulaLinks) {
     const readings = new Map(index.groups.map(group => [Number(group.title.match(/^Reading (\d+)\b/)?.[1]),group]));
     return Object.entries(topics).map(([id, group]) => ({
-      id, name:group.name, detail:conceptList(group.concepts,pdfLink),
+      id, name:group.name, detail:conceptList(group.concepts,pdfLink,formulaLinks),
       readings:group.readings.map(number => {
         const reading = readings.get(number);
         return {number, badge:'R'+number, label:readingLabels[number-1], summary:Study.readingSummaries[number],
-          detail:reading ? readingDetail(reading,group,pdfLink,escapeHTML) : ''};
+          detail:reading ? readingDetail(reading,group,pdfLink,escapeHTML,formulaLinks) : ''};
       })
     }));
   }
@@ -152,13 +159,13 @@ const BookConceptMap = (() => {
     }
   }
 
-  function readingDetail(reading, topic, pdfLink, escapeHTML) {
+  function readingDetail(reading, topic, pdfLink, escapeHTML, formulaLinks) {
     const ids = topic.concepts.filter(id => {
       const page = concepts[id].page || Study.passages[id].page;
       return page >= reading.page && page <= reading.end;
     });
     const modules = reading.sections.filter(section => /^Module \d+/i.test(section.name));
-    return readingPanel(reading.title.replace(/^Reading \d+\s*/i,''),reading,reading.sections[0].id,conceptList(ids,pdfLink),modules,pdfLink,escapeHTML);
+    return readingPanel(reading.title.replace(/^Reading \d+\s*/i,''),reading,reading.sections[0].id,conceptList(ids,pdfLink,formulaLinks),modules,pdfLink,escapeHTML);
   }
 
   function readingPanel(title, range, sectionId, conceptHTML, modules, pdfLink, escapeHTML) {
@@ -208,27 +215,28 @@ const BookConceptMap = (() => {
       [50,'Equity risk models','Use market and factor models to connect equity risk with the required return.','capital asset pricing model']]]
   ];
 
-  function extractedTopics(book, pdfLink, escapeHTML) {
+  function extractedTopics(book, pdfLink, escapeHTML, formulaLinks) {
     const index = book.index;
-    const otherUses = new Map();
+    const glossary = BookIndex.vocabulary(index);
     const sectionNames = new Map(index.groups.flatMap(group => group.sections.map(section => [section.id, section.name])));
-    for (const link of index.links) {
-      for (const [id, other, page] of [[link.from,link.to,link.toPage],[link.to,link.from,link.fromPage]]) {
-        const key = id + '/' + link.term.toLowerCase();
-        if (!otherUses.has(key)) otherUses.set(key, []);
-        otherUses.get(key).push(pdfLink(other, sectionNames.get(other) + ' · PDF p. ' + page, '', page));
-      }
-    }
-    const relationLabels = {prerequisiteFor:'Prerequisite for',supports:'Supports',conditionFor:'Condition for'};
     function node(entry) {
+      const concept = glossary.terms.get(entry.conceptKey);
+      const meaning = concept ? BookIndex.meaning(index,concept.key,entry.sectionId) : {kind:'gap'};
       const pages = [...new Set(entry.evidence.map(anchor => anchor.page))];
-      const uses = otherUses.get(entry.sectionId + '/' + entry.title.toLowerCase()) || [];
-      const relations = entry.relations.map(rel => '<li>' + escapeHTML(relationLabels[rel.type] + ' ' + rel.target) +
-        ' · ' + pdfLink(null,'PDF p. ' + rel.page,'',rel.page) + '</li>');
-      return '<li><details name="topic-concepts"><summary>' + escapeHTML(entry.title) + '</summary><p>' + escapeHTML(entry.explanation) +
-        '</p>' + pages.map(page => pdfLink(null,'PDF p. ' + page,'',page)).join(' · ') +
-        (relations.length ? '<ul>' + relations.join('') + '</ul>' : '') +
-        (uses.length ? '<p>Also used in ' + uses.join(' · ') + '</p>' : '') + '</details></li>';
+      const uses = (concept?.uses || []).filter(source=>source.id!==entry.sectionId).map(({id,page})=>
+        pdfLink(id,sectionNames.get(id)+' · PDF p. '+page,'',page));
+      const relations = (concept?.relations || []).map(rel=>'<li>'+ConceptCorrelation.localRelationship(rel,
+        glossary.terms.get(rel.from).term,glossary.terms.get(rel.to).term,pdfLink,escapeHTML)+'</li>');
+      const name = concept?.scope ? entry.title+' ('+concept.scope+')' : entry.title;
+      const local = meaning.kind==='gap' ? '<p>'+escapeHTML(entry.explanation)+'</p>' : '';
+      return '<li><details name="topic-concepts"><summary>'+escapeHTML(name)+'</summary>'+local+
+        ConceptCorrelation.definitionEvidence(meaning,pdfLink,escapeHTML)+
+        pages.filter(page=>page!==meaning.page).map(page=>pdfLink(null,'PDF p. '+page,'',page)).join(' · ')+
+        formulaLinks(entry)+
+        (relations.length ? '<h4>Concept relationships</h4><ul aria-label="Concept relationships">'+relations.join('')+'</ul>' : '')+
+        (uses.length ? '<p>Also used in '+uses.join(' · ')+'</p>' : '')+
+        (concept ? '<p><button type="button" class="text-action" data-concept-record="'+escapeHTML(concept.key)+'">Open book-wide concept</button></p>' : '')+
+        '</details></li>';
     }
     const list = entries => entries.length ? '<h4>Key concepts</h4><ul class="book-map-concept-list" aria-label="Key concepts">' +
       entries.map(node).join('') + '</ul>' : '';
@@ -239,7 +247,7 @@ const BookConceptMap = (() => {
     function topic(id,name,readings) {
       const unique = new Map();
       for (const entry of [...readings.map(r=>r.entries[0]).filter(Boolean), ...readings.flatMap(r=>r.entries)]) {
-        const key = entry.title.toLowerCase();
+        const key = entry.conceptKey || entry.title.toLowerCase();
         if (!unique.has(key)) unique.set(key,entry);
         if (unique.size === 5) break;
       }
@@ -301,8 +309,9 @@ const BookConceptMap = (() => {
     return flat ? [topic('topic-0',book.title,allRows)] : clusters;
   }
 
-  function render(book, pdfLink, escapeHTML) {
-    const mapTopics = book.digest === BookSource.digest ? bookOneTopics(book.index,pdfLink,escapeHTML) : extractedTopics(book,pdfLink,escapeHTML);
+  function render(book, pdfLink, escapeHTML, formulaLinks) {
+    const mapTopics = book.digest === BookSource.digest ? bookOneTopics(book.index,pdfLink,escapeHTML,formulaLinks) :
+      extractedTopics(book,pdfLink,escapeHTML,formulaLinks);
     return '<section class="panel book-map" aria-label="Book concept map"><header class="book-map-head"><h1>Book concept map</h1></header>' +
       overview(mapTopics,escapeHTML) + '</section>';
   }

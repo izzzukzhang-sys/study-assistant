@@ -14,7 +14,8 @@ async function openBook(page, file) {
   await page.waitForFunction(() => !document.querySelector('#attach').disabled);
   await page.locator('#attach').setInputFiles(file);
   await waitForBook(page, file.name.replace('.pdf',''));
-  await page.locator('#notebook-tab').click();
+  await page.getByRole('button',{name:'Notebook',exact:true}).click();
+  await page.getByRole('heading',{name:'Notebook',exact:true}).waitFor();
   await page.locator('#nb-entry-title').waitFor();
 }
 const button = (page,name) => page.getByRole('button',{name,exact:true});
@@ -80,7 +81,11 @@ test('Codex reads the book, writes the approved explanation and Desk restores it
   const exportedContext = page.waitForEvent('download');
   await button(page,'Export concept for chat').click();
   const chat = JSON.parse(await fs.readFile(await (await exportedContext).path(),'utf8'));
-  assert.deepEqual(chat,await cli('read',bookId,first.id));
+  const savedContext = await cli('read',bookId,first.id);
+  for (const [field,value] of Object.entries(savedContext)) assert.deepEqual(chat[field],value);
+  assert.equal(chat.bookDigest,bookId);
+  assert.equal(chat.searchCoverage.checked,2);
+  assert.deepEqual(chat.searchCoverage.unchecked,[]);
   await page.locator('[data-nb-import]').setInputFiles({name:'chat-edit.json',mimeType:'application/json',
     buffer:Buffer.from(JSON.stringify({...chat.editTemplate,type:'idea',text:'One more idea from chat'}))});
   await page.getByText('One more idea from chat',{exact:true}).waitFor();
@@ -127,6 +132,13 @@ test('static desk restores the notebook offline from IndexedDB', {timeout:45000}
   const page = await context.newPage();
   await page.goto(appURL);
   await openBook(page,psychology);
+  const concepts = page.getByRole('list',{name:'Concepts',exact:true});
+  const allConcepts = await concepts.getByRole('listitem').count();
+  const search = page.getByRole('searchbox',{name:'Find a concept'});
+  await search.fill('unmatched concept');
+  await page.getByText('No matching concepts.',{exact:true}).waitFor();
+  await search.fill('');
+  assert.equal(await concepts.getByRole('listitem').count(),allConcepts);
   await button(page,'Add idea').click();
   await page.locator('[name=idea]').fill('Offline thought');
   await button(page,'Save idea').click();

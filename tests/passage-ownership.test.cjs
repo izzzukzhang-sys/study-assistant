@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const BookIndex = require('../book-index.js');
-const { planFor } = require('../study.js');
+const BookIndex = require('../src/textbook/book-index.js');
+const { planFor } = require('../src/reading/study.js');
 
 function book(records, outline) {
   const pages = records.map(record => ({terms:[], headings:[], ...record}));

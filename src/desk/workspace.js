@@ -4,6 +4,7 @@ let passages, goals, connections;
 let storagePrefix;
 let whole = null, verifiedCFA = false;
 let chapterSummaries;
+let openChapters = new Set();
 const pageLabel = id => Study.pageLabel(id, passages);
 const escapeHTML = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
 const readingLabel = p => escapeHTML(typeof p.reading === 'number' ? 'Reading '+p.reading : p.reading);
@@ -27,18 +28,19 @@ function passageStatus(id) {
   if (load('read/' + id)) return 'Read';
   return load('visited/' + id) ? 'Visited' : 'Unread';
 }
-function savedChoice(record, key) {
+function savedChoice(record, key, fallback = Object.keys(record)[0]) {
   const value = load(key);
-  return Object.hasOwn(record, value) ? value : Object.keys(record)[0];
+  return Object.hasOwn(record, value) ? value : fallback;
 }
 let goalId, startId, selected;
 let mode = 'map';
 let conceptView = {};
 let conceptMapBook;
+let exercises;
 let correlationBook, correlationState;
 const correlationStarPrefix = 'correlation/star/';
 let evidence = null;
-const order = () => Study.planFor(goalId, startId,{goals,passages});
+const order = () => goalId ? Study.planFor(goalId, startId,{goals,passages}) : [];
 let practiceSession = String(Date.now()) + '-' + Math.random();
 try {
   practiceSession = sessionStorage.getItem('study-practice-session') || practiceSession;
@@ -77,7 +79,9 @@ const compactLayout = window.matchMedia('(max-width: 760px)');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const conceptTab = document.querySelector('#concept-tab');
 const correlationTab = document.querySelector('#correlation-tab');
+const mapTab = document.querySelector('#map-tab');
 const notebookTab = document.querySelector('#notebook-tab');
+const exercisesTab = document.querySelector('#exercises-tab');
 const notebookRoot = document.querySelector('#notebook-workspace');
 let notebook;
 
@@ -85,23 +89,51 @@ function pdfLink(id, label, className = '', page = passages[id].page) {
   return '<a class="' + className + '"' + (id ? ' data-visit="' + id + '"' : '') + ' target="_blank" rel="noopener" href="' +
     pdfURL + '#page=' + page + '">' + escapeHTML(label) + '</a>';
 }
+function textbookLink(url,{page,box},label,referenceLabel=label) {
+  return '<a href="'+url+'#page='+page+'" target="_blank" rel="noopener" data-source-page="'+page+'" data-source-label="'+
+    escapeHTML(referenceLabel)+'"'+(box ? ' data-source-box="'+box.join(',')+'"' : '')+'>'+escapeHTML(label)+'</a>';
+}
+function formulaLinks(book,entry) {
+  const references=FormulaExtraction.forConcept(book.index,entry);
+  if (!references.length) return '';
+  const links=references.map((reference,i)=>{
+    const label='Open formula'+(references.length>1 ? ' '+(i+1) : '');
+    return '<li>'+textbookLink(book.url,reference,label+' · PDF p. '+reference.page,entry.title+' · '+label)+'</li>';
+  });
+  return '<section class="formula-references" aria-label="Formula references"><h4>Formula references</h4><ul>'+links.join('')+'</ul></section>';
+}
+function exercisesPanel() {
+  const heading='<section class="panel textbook-exercises"><h1>Exercises</h1>';
+  if (!exercises) return heading+'<p role="status">Finding exercise pages…</p></section>';
+  if (exercises.error) return heading+'<p role="status">The exercise index could not be opened. Reopen this textbook to retry.</p></section>';
+  if (!exercises.groups.length) return heading+'<p>No exercise sets found in the checked pages.</p></section>';
+  return heading+exercises.groups.map(group=>'<details class="book-group"><summary>'+escapeHTML(group.title)+'</summary>'+
+    group.sets.map(set=>'<section class="exercise-set"><h3>'+textbookLink(pdfURL,set,set.label+' · PDF p. '+set.page,set.label)+'</h3>'+
+      (set.questions.length ? '<ul>'+set.questions.map(question=>'<li>'+textbookLink(pdfURL,question,question.label+' · PDF p. '+question.page,
+        set.label+' · '+question.label)+'</li>').join('')+'</ul>' : '')+'</section>').join('')+'</details>').join('')+'</section>';
+}
+const isTextbookReading = goal => /^Reading \d+\b/.test(goal.name);
+function savedGoal() {
+  const firstReading = verifiedCFA ? Object.keys(goals).find(key=>isTextbookReading(goals[key])) : undefined;
+  return savedChoice(goals, 'goal', firstReading);
+}
 function setMenus() {
   if (verifiedCFA) {
     const routes = document.createElement('optgroup');
     const readings = document.createElement('optgroup');
     const reference = document.createElement('optgroup');
-    routes.label = 'CFA study routes';
-    readings.label = 'Book readings';
+    routes.label = 'Guided examples';
+    readings.label = 'Textbook readings';
     reference.label = 'Reference';
     for (const [key, goal] of Object.entries(goals)) {
-      const group = !goal.sections ? routes : /^Reading \d+\b/.test(goal.name) ? readings : reference;
+      const group = !goal.sections ? routes : isTextbookReading(goal) ? readings : reference;
       group.append(new Option(goal.name,key));
     }
-    goalMenu.replaceChildren(routes,readings,reference);
+    goalMenu.replaceChildren(...[readings,routes,reference].filter(group=>group.children.length));
   } else {
     goalMenu.replaceChildren(...Object.entries(goals).map(([key, goal]) => new Option(goal.name,key)));
   }
-  startMenu.replaceChildren(...Object.entries(goals[goalId].starts).map(([key, s]) => new Option(s.label, key)));
+  startMenu.replaceChildren(...Object.entries(goals[goalId]?.starts || {}).map(([key, s]) => new Option(s.label, key)));
   goalMenu.value = goalId;
   startMenu.value = startId;
 }
@@ -177,7 +209,7 @@ function passagePanel(next) {
     '<p class="reading-text">' + escapeHTML(body) + '</p>' +
     (p.source ? '' : '<h3>Why here?</h3><p class="muted reading-text">' + escapeHTML(p.why) + '</p>') +
     '<div class="actions">' + pdfLink(selected,'Read ' + pageLabel(selected),'primary') +
-    '<button class="secondary" data-formulas>Extract formulas</button>' + finish + status +
+    finish + status +
     '</div>' + (resume ? '<div class="reading-resume">' + resume + '</div>' : '') + terms + practicePanel() + '</section>';
 }
 function explanationExcerpt(page, position, term) {
@@ -235,15 +267,47 @@ function searchResults() {
   return '<p class="muted">'+hits.length+' matching '+(hits.length===1?'page':'pages')+'</p><ul class="hits">'+results.join('')+
     '</ul>'+(hits.length>resultLimit?'<button class="secondary" data-more>Show more pages</button>':'');
 }
-function wholeBook(ids) {
-  const groups=whole.groups.map(g => {
-    const summary=chapterSummaries.get(g);
-    return '<details class="book-group"><summary>'+escapeHTML(g.title)+' <small>· pp. '+g.page+'–'+g.end+'</small></summary>'+
-      (summary ? '<p class="chapter-summary">'+escapeHTML(summary)+'</p>' : '')+'<ul>'+
-      g.sections.map(s=>'<li><button class="text-action" data-section="'+s.id+'">'+escapeHTML(s.name)+'</button><span>'+
-         pdfLink(s.id,pageLabel(s.id))+' · '+passageStatus(s.id)+'</span></li>').join('')+'</ul></details>';
+function chapterList(index,url,partial=false) {
+  const pageLink=(page,label)=>'<a target="_blank" rel="noopener" href="'+url+'#page='+page+'">'+escapeHTML(label)+'</a>';
+  return [...index.groups].sort((a,b)=>(a.order??0)-(b.order??0)).map(g=>{
+    const {unverified:gaps,recovered,unchecked}=ImportCoverage.range(index.pages,g.page,g.end);
+    const state=unchecked.length ? (gaps.length ? 'Processing · gaps' : 'Processing') : gaps.length ? 'Has gaps' : 'Ready';
+    const boundary=g.boundary==='inferred' ? ' · Estimated from headings' : g.boundary==='page-range' ? ' · Chapter boundaries unknown' : '';
+    const summary=!partial && chapterSummaries.get(g);
+    const nested=[], nodes=new Map();
+    for (const section of [...g.sections].sort((a,b)=>(a.order??0)-(b.order??0))) {
+      const node={section,children:[]};
+      (nodes.get(section.parentOrder)?.children || nested).push(node);
+      if (section.order!==undefined) nodes.set(section.order,node);
+    }
+    function list(nodes) {
+      return '<ul>'+nodes.map(({section:s,children})=>'<li>'+
+        (partial || !passages[s.id].route ? pageLink(s.page,s.name)+'<span>PDF p. '+s.page+'</span>' :
+          '<button class="text-action" data-section="'+s.id+'">'+escapeHTML(s.name)+'</button><span>'+
+          pdfLink(s.id,pageLabel(s.id))+' · '+passageStatus(s.id)+'</span>')+
+        (children.length ? list(children) : '')+'</li>').join('')+'</ul>';
+    }
+    const key=g.page+'-'+g.title;
+    return '<details class="book-group" data-chapter="'+escapeHTML(key)+'"'+(openChapters.has(key)?' open':'')+'><summary>'+escapeHTML(g.title)+' <small>· pp. '+g.page+'–'+g.end+
+      ' · '+state+boundary+'</small></summary>'+pageLink(g.page,'Open chapter · PDF p. '+g.page)+
+      (gaps.length ? '<p>Text unverified on PDF '+(gaps.length===1?'page ':'pages ')+gaps.map(n=>pageLink(n,n)).join(', ')+'.</p>' : '')+
+      (recovered.length ? '<p>Text recovered by OCR on PDF '+(recovered.length===1?'page ':'pages ')+recovered.map(n=>pageLink(n,n)).join(', ')+'.</p>' : '')+
+      (summary ? '<p class="chapter-summary">'+escapeHTML(summary)+'</p>' : '')+list(nested)+'</details>';
   }).join('');
+}
+function wholeBook(ids) {
+  const groups=chapterList(whole,pdfURL);
+  const profiles=FieldProfiles.latest();
+  const current=whole.profile;
+  const label=profile=>escapeHTML(profile.label+' · v'+profile.version);
+  const options=profiles.map(profile=>'<option value="'+profile.id+'"'+(profile.id===current?.id?' selected':'')+'>'+label(profile)+'</option>').join('');
   return '<section class="panel coverage"><h1>Whole book</h1>'+
+    '<details class="field-settings"><summary>Field profile · '+(current ? label(current) : 'Earlier import')+'</summary>'+
+    '<label>Profile for reprocessing <select id="field-profile">'+options+'</select></label> '+
+    '<button class="secondary" data-reprocess>Reprocess textbook</button> '+
+    '<button class="secondary" data-profile-template>Download selected profile</button> '+
+    '<label class="field-archive">Add or update a profile <input id="profile-file" type="file" accept=".json,application/json"></label>'+
+    '<p role="status" class="field-status"></p></details>'+
     '<label class="book-search">Search all pages<span class="search-input"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-search"/></svg><input id="book-search" type="search" placeholder="Find a term or phrase…" value="'+escapeHTML(query)+'"></span></label>'+
     '<label id="sort-label"'+(query.trim()?'':' hidden')+'>Search order <select id="search-order"><option value="explain">Explanations first</option><option value="page"'+(explanationsFirst?'':' selected')+'>Page order</option></select></label>'+
     '<div id="book-results">'+searchResults()+'</div><div id="book-groups"'+(query.trim()?' hidden':'')+'>'+groups+'</div></section>'+
@@ -254,12 +318,29 @@ function refreshResults() {
   root.querySelector('#book-groups').hidden=Boolean(query.trim());
   root.querySelector('#sort-label').hidden=!query.trim();
 }
-root.addEventListener('change',event=>{
+root.addEventListener('change',async event=>{
   if (event.target.id==='search-order') { explanationsFirst=event.target.value==='explain'; resultLimit=25; refreshResults(); }
+  if (event.target.id==='profile-file' && event.target.files.length) {
+    try {
+      const profile=FieldProfiles.save(JSON.parse(await event.target.files[0].text()));
+      render();
+      root.querySelector('.field-settings').open=true;
+      root.querySelector('#field-profile').value=profile.id;
+      root.querySelector('.field-status').textContent=profile.label+' v'+profile.version+' saved to the archive.';
+    } catch (error) { root.querySelector('.field-status').textContent=error.message; }
+    finally { event.target.value=''; }
+  }
 });
 root.addEventListener('input',event=>{
   if (event.target.id==='book-search') { query=event.target.value; resultLimit=25; refreshResults(); }
   if (event.target.id==='correlation-search') searchVocabulary(event.target.value);
+});
+root.addEventListener('submit',event=>{
+  if (event.target.id!=='correlation-form') return;
+  event.preventDefault();
+  const input = event.target.querySelector('#correlation-search');
+  if (input.value!==correlationState.query) searchVocabulary(input.value);
+  (root.querySelector('#correlation-term') || input).focus();
 });
 function searchVocabulary(query, selected) {
   const matches = ConceptCorrelation.search(correlationBook,query);
@@ -306,7 +387,7 @@ function render({preserveSearchFocus = false} = {}) {
     ['book-search','search-order','correlation-search'].includes(document.activeElement.id) ? document.activeElement : null;
   const searchSelection = focusedSearch?.type === 'search'
     ? [focusedSearch.selectionStart, focusedSearch.selectionEnd, focusedSearch.selectionDirection] : null;
-  const openRows = mode==='coverage' && root.querySelector('.coverage')
+  const openRows = (mode==='coverage' && root.querySelector('.coverage') || mode==='exercises' && root.querySelector('.textbook-exercises'))
     ? [...root.querySelectorAll('details')].map(row=>row.open) : [];
   const previousExplanations = root.querySelector('.explanations');
   const expandedTerms = previousExplanations?.dataset.passage === selected
@@ -320,10 +401,12 @@ function render({preserveSearchFocus = false} = {}) {
   bar.value = read;
   conceptTab.setAttribute('aria-current', mode === 'concepts' ? 'page' : 'false');
   correlationTab.setAttribute('aria-current',mode === 'correlation' ? 'page' : 'false');
-  document.querySelector('#map-tab').setAttribute('aria-current', mode === 'map' ? 'page' : 'false');
+  mapTab.hidden = !goalId;
+  mapTab.setAttribute('aria-current', mode === 'map' ? 'page' : 'false');
   document.querySelector('#coverage-tab').setAttribute('aria-current', mode === 'coverage' ? 'page' : 'false');
-  document.querySelector('#route-settings').hidden = mode !== 'map';
+  document.querySelector('#route-settings').hidden = mode !== 'map' || !goalId;
   notebookTab.setAttribute('aria-current', mode === 'notebook' ? 'page' : 'false');
+  exercisesTab.setAttribute('aria-current', mode === 'exercises' ? 'page' : 'false');
   notebookRoot.hidden = mode !== 'notebook';
   root.hidden = mode === 'notebook';
   root.dataset.view=mode;
@@ -333,7 +416,8 @@ function render({preserveSearchFocus = false} = {}) {
     return;
   }
   root.innerHTML = mode === 'coverage' ? wholeBook(ids) :
-    mode === 'concepts' ? BookConceptMap.render(conceptMapBook,pdfLink,escapeHTML) :
+    mode === 'exercises' ? exercisesPanel() :
+    mode === 'concepts' ? BookConceptMap.render(conceptMapBook,pdfLink,escapeHTML,entry=>formulaLinks(conceptMapBook,entry)) :
     mode === 'correlation' ? ConceptCorrelation.render(correlationBook,correlationState,pdfLink,escapeHTML) :
     '<div class="desk"><div class="reading-column">' + passagePanel(next) + explanationsPanel() + '</div>' +
     '<aside class="route-column" aria-label="Reading context">' + routePanel(ids,next) + mapPanel() + '</aside></div>';
@@ -384,7 +468,7 @@ document.querySelector('#sidebar-close').onclick = () => setSidebarOpen(false);
 document.querySelector('#sidebar-shade').onclick = () => setSidebarOpen(false);
 compactLayout.addEventListener('change', () => setSidebarOpen(false,false));
 document.addEventListener('keydown', event => { if (event.key === 'Escape') setSidebarOpen(false); });
-document.querySelector('#map-tab').onclick = () => { resume(); setSidebarOpen(false); };
+mapTab.onclick = () => { resume(); setSidebarOpen(false); };
 conceptTab.onclick = () => {
   mode = 'concepts';
   render();
@@ -401,6 +485,7 @@ correlationTab.onclick = () => {
 };
 document.querySelector('#coverage-tab').onclick = () => { mode = 'coverage'; render(); setSidebarOpen(false); };
 notebookTab.onclick = () => { mode = 'notebook'; render(); setSidebarOpen(false); };
+exercisesTab.onclick = () => { mode = 'exercises'; render(); setSidebarOpen(false); };
 function navigateConceptMap(data) {
   if ('mapTopic' in data) {
     conceptView = conceptView.topic === data.mapTopic && !conceptView.reading ? {} : {topic:data.mapTopic};
@@ -422,9 +507,24 @@ root.onauxclick = event => {
 };
 root.onclick = event => {
   const button = event.target.closest('button,a');
-  if (!button) return;
+  if (!button || button.matches('button[type="submit"]')) return;
   const data = button.dataset;
-  if ('formulas' in data) { readingIdentity.openFormulas(); return; }
+  if ('reprocess' in data || 'profileTemplate' in data) {
+    const selectedProfile=root.querySelector('#field-profile').value;
+    const profile=FieldProfiles.latest().find(item=>item.id===selectedProfile);
+    if ('reprocess' in data) conceptMapBook.reprocess(profile);
+    else NotebookController.download(profile,profile.id+'-v'+profile.version+'.json');
+    return;
+  }
+  if ('conceptRecord' in data) {
+    const term=BookIndex.vocabulary(whole).terms.get(data.conceptRecord);
+    if (term) {
+      correlationTab.click();
+      root.querySelector('#correlation-search').value=term.term;
+      searchVocabulary(term.term,term.key);
+    }
+    return;
+  }
   if (mode === 'concepts' && navigateConceptMap(data)) return;
   if (button.id==='correlation-clear') {
     const search = root.querySelector('#correlation-search');
@@ -499,9 +599,7 @@ root.onclick = event => {
   if ('more' in data) { resultLimit+=25; refreshResults(); return; }
   if ('section' in data) {
     const id=data.section;
-    goalId=Object.keys(goals).find(key=>goals[key].sections?.includes(id));
-    const index=goals[goalId].sections.indexOf(id);
-    startId=index ? 'at-'+index : 'begin';
+    ({goalId,startId}=passages[id].route);
     save('goal',goalId); save('start/'+goalId,startId);
     setMenus(); resume();
     selected=id; render();
@@ -537,19 +635,19 @@ window.addEventListener('storage', event => {
       return;
     }
     if (event.key === null && correlationState) correlationState.starred=readCorrelationStars();
-    const nextGoal = savedChoice(goals,'goal');
-    const nextStart = savedChoice(goals[nextGoal].starts,'start/' + nextGoal);
+    const nextGoal = savedGoal();
+    const nextStart = nextGoal ? savedChoice(goals[nextGoal].starts,'start/' + nextGoal) : undefined;
     if (goalId === nextGoal && startId === nextStart) { render({preserveSearchFocus:true}); return; }
     goalId = nextGoal;
     startId = nextStart;
     setMenus();
-    if (mode === 'concepts' || mode === 'correlation' || mode === 'notebook') render();
+    if (mode === 'concepts' || mode === 'correlation' || mode === 'notebook' || mode === 'exercises') render();
     else resume();
   }
 });
 const readingIdentity = ReadingIdentity.connect({
   current: () => ({
-    page:passages[selected].page, passage:selected, goal:goalId, start:startId
+    page:passages[selected].page, passage:selected, goal:goalId || '', start:startId || ''
   }),
   readSaved: () => load('reading-position'),
   savePosition: raw => save('reading-position',raw),
@@ -573,31 +671,135 @@ const readingIdentity = ReadingIdentity.connect({
     return Boolean(passage);
   }
 });
+deskContent.addEventListener('click',event=>{
+  const link=event.target.closest('a[data-source-page]');
+  if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  const {sourcePage,sourceBox,sourceLabel}=link.dataset;
+  readingIdentity.openReference({page:Number(sourcePage),box:sourceBox?.split(',').map(Number),label:sourceLabel});
+});
+const importPreview=document.createElement('section');
+importPreview.className='panel coverage';
+importPreview.setAttribute('aria-label','Textbook import');
+importPreview.hidden=true;
+root.before(importPreview);
+let previewBook;
+function previewConcepts() {
+  const search=importPreview.querySelector('#import-concept-search');
+  const results=importPreview.querySelector('.import-concepts');
+  const term=search.value.toLowerCase().trim();
+  results.replaceChildren();
+  const book=previewBook;
+  if (!term || !book.checked) return;
+  const empty={text:'',terms:[],headings:[],formulas:[]};
+  const index={pages:Array.from(book.pages,page=>page || empty),groups:book.groups,links:[]};
+  const vocabulary=BookIndex.vocabulary(index);
+  const names=[...vocabulary.terms.values()].filter(concept=>[concept.term,...(concept.aliases || [])]
+    .some(name=>name.toLowerCase().includes(term))).slice(0,12);
+  if (!names.length) results.textContent='No matching concept in the pages checked so far.';
+  for (const concept of names) {
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='secondary';
+    button.textContent='Export '+concept.term+(concept.scope ? ' · '+concept.scope : '')+' for chat';
+    button.onclick=()=>NotebookController.exportPreview({...book,index,coveragePages:book.pages},concept,book.coverage);
+    results.append(button);
+  }
+}
+function showImportPreview(book) {
+  if (!book) {
+    if (importPreview.hidden) return;
+    importPreview.hidden=true;
+    importPreview.replaceChildren();
+    previewBook=null;
+    if (whole) {
+      document.querySelector('#book-name').textContent=conceptMapBook.title;
+      document.title=conceptMapBook.title+' · Study Assistant';
+      document.querySelector('#reading-position').hidden=false;
+      sidebarNav.hidden=false;
+      render();
+    } else {
+      deskContent.hidden=true;
+      appShell.classList.remove('has-book');
+      document.querySelector('#book-picker').classList.add('is-empty');
+    }
+    return;
+  }
+  if (importPreview.hidden) {
+    openChapters.clear();
+    document.querySelector('#book-name').textContent=book.title;
+    document.title=book.title+' · Study Assistant';
+    deskContent.hidden=false;
+    appShell.classList.add('has-book');
+    document.querySelector('#book-picker').classList.remove('is-empty');
+    sidebarNav.hidden=true;
+    document.querySelector('#route-settings').hidden=true;
+    document.querySelector('#reading-position').hidden=true;
+    root.hidden=notebookRoot.hidden=true;
+    setSidebarOpen(false);
+    importPreview.innerHTML='<h1>Importing textbook</h1><p><a class="primary" target="_blank" rel="noopener">Open textbook PDF</a></p>'+
+      '<p role="status"></p><details class="import-help"><summary>Export a concept for chat</summary>'+
+      '<form><label>Search checked pages <input id="import-concept-search" type="search"></label> <button class="secondary">Find concepts</button></form>'+
+      '<div class="import-concepts" aria-live="polite"></div></details><div class="import-chapters"></div>';
+    importPreview.querySelector('a').href=book.url+'#page=1';
+    importPreview.querySelector('form').onsubmit=event=>{event.preventDefault(); previewConcepts();};
+    importPreview.hidden=false;
+  }
+  previewBook=book;
+  importPreview.querySelector('[role=status]').textContent=ImportCoverage.describe(book.coverage);
+  const chapters=importPreview.querySelector('.import-chapters');
+  const focus=chapters.contains(document.activeElement) ? document.activeElement : null;
+  const focusedChapter=focus?.closest('details')?.dataset.chapter;
+  for (const item of chapters.querySelectorAll('details')) {
+    if (item.open) openChapters.add(item.dataset.chapter);
+    else openChapters.delete(item.dataset.chapter);
+  }
+  const contents=chapterList(book,book.url,true);
+  if (chapters.innerHTML!==contents) {
+    chapters.innerHTML=contents;
+    if (focusedChapter) {
+      const chapter=[...chapters.children].find(item=>item.dataset.chapter===focusedChapter);
+      const replacement=[...(chapter?.querySelectorAll('a,summary') || [])].find(item=>
+        item.tagName===focus.tagName && (item.tagName==='SUMMARY' || item.href===focus.href && item.textContent===focus.textContent));
+      replacement?.focus({preventScroll:true});
+    }
+  }
+}
 BookSource.connect({
   input:document.querySelector('#attach'), folder:document.querySelector('#book-folder'),
   shelf:document.querySelector('#book-shelf'), shelfLabel:document.querySelector('#shelf-label'),
   status:document.querySelector('#file-status')
-}, book => {
+}, async book => {
+  importPreview.hidden=true;
+  importPreview.replaceChildren();
+  previewBook=null;
+  document.querySelector('#reading-position').hidden=false;
   readingIdentity.setBook(book);
   notebook?.dispose();
-  notebook = NotebookController.create(book,readingIdentity.openFormulas);
+  notebook = NotebookController.create(book,entry=>formulaLinks(book,entry));
   pdfURL = book.url;
   whole = book.index;
   conceptMapBook = book;
+  exercises=null;
+  book.exercises.then(groups=>({groups}),()=>({error:true})).then(result=>{
+    if (conceptMapBook!==book) return;
+    exercises=result;
+    if (mode==='exercises') render();
+  });
   verifiedCFA = book.digest === BookSource.digest;
   storagePrefix='study-assistant/v1/'+book.digest+'/';
   ({passages,goals,connections}=BookIndex.catalog(whole,verifiedCFA ? Study : null));
   chapterSummaries=new Map(whole.groups.map(group => [group, BookIndex.chapterSummary(whole,group,verifiedCFA ? Study.readingSummaries : null)]));
-  goalId=savedChoice(goals,'goal');
-  startId=savedChoice(goals[goalId].starts,'start/'+goalId);
-  selected=recommended() || goals[goalId].target;
+  goalId=savedGoal();
+  startId=goalId ? savedChoice(goals[goalId].starts,'start/'+goalId) : undefined;
+  selected=recommended() || goals[goalId]?.target || Object.keys(passages)[0];
   conceptView={};
   correlationBook=null;
   correlationState=null;
   evidence=null; query=''; resultLimit=25;
   document.querySelector('#book-name').textContent=book.title;
   document.title=book.title+' · Study Assistant';
-  mode=book.showContents ? 'coverage' : 'map';
+  mode=book.showContents || !goalId ? 'coverage' : 'map';
   root.replaceChildren();
   appShell.classList.add('has-book');
   setMenus();
@@ -607,4 +809,5 @@ BookSource.connect({
   document.querySelector('#book-picker').classList.remove('is-empty');
   setSidebarOpen(false);
   window.scrollTo(0,0);
-});
+  if (book.reprocessed) await notebook.prepare();
+},showImportPreview);

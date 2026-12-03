@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const Practice = require('../practice.js');
+const Practice = require('../src/reading/practice.js');
 
 function attempt(id, changes = {}) {
   return { id, correct: true, unaided: true, session: '1000-first', time: 1100,

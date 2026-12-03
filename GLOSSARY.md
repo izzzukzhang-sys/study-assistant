@@ -5,13 +5,33 @@ This glossary defines the vocabulary we use to design the study assistant.
 ## Language
 
 **Textbook study assistant**  
-A learning tool that maps how ideas connect across a textbook and uses that map to organize the book's passages into a reading plan suited to a learner's goals and current understanding. It makes connections explicit when the learner needs them and adjusts the order and depth of study as their understanding develops.
+A learning tool that organizes a textbook's passages around a learner's goals and understanding. It helps the learner choose what to study next and find the relevant explanations, formulas, and exercises in the original textbook.
 
 **Passage**  
 A portion of a textbook that a reading plan can assign and a learner can mark as read on its own.
 
 **Passage boundary**  
 The point in the textbook where a passage begins or ends.
+
+**Import coverage**
+
+The textbook pages Desk has checked for reading help, including the pages it recovered through text recognition, the pages it could not verify, and the pages it has yet to check.
+
+**Text recovery**
+
+Reading the words in a scanned PDF page through optical character recognition. A learner can open the original image to check the recovered text.
+
+**Field profile**
+
+A versioned set of priorities that guides which textbook evidence Desk looks for and how it ranks concepts and explanations in a field.
+
+**Field profile archive**
+
+The reusable collection of field profiles. A learner can add a version for future uploads and choose when to apply it to a textbook they already opened.
+
+**Reprocessing**
+
+Repeating textbook extraction with a chosen field profile while keeping the learner’s saved explanations, ideas, and original citations available.
 
 **Passage status**  
 A learner’s reading progress for a passage: *Unread* until the learner opens the source, *Visited* once they open it, and *Read* once they mark the passage as finished.
@@ -25,7 +45,8 @@ A sequence of questions and explanations about one reading selection, with its s
 **Concept**  
 An idea the learner needs to understand. The same concept can appear in several passages and under different names.
 
-**Book notebook**  
+**Notebook**
+
 The learner’s collection of explanations, ideas and source references for one textbook.
 
 **Concept importance**
@@ -42,17 +63,41 @@ A human-reviewed reference for one reading that identifies what the study assist
 
 **Formula extraction**
 
-Identifying an equation in a textbook and capturing it with the notation and layout needed to interpret it, including fractions, powers, and subscripts.
+Identifying where the textbook presents a formula so the learner can read it in its printed notation and layout.
 
 **Formula region**
 
-The area of a particular PDF page that contains a printed formula. A reader can check a suggested region against the page or select its boundaries directly.
+The area of a particular PDF page where the author prints a formula.
+
+**Formula reference**
+
+A link from a specific study topic to a formula as printed on its original textbook page.
+
+**Reusable equation**
+
+A general mathematical relationship the learner can apply in more than one calculation. The printed source can be part of a sentence or a separate display.
+
+**Worked-example substitution**
+
+A line in a worked example that plugs that example’s values into a general equation.
 
 **Personal revision**  
 The explanation a learner chooses to keep for a concept, including when a later extraction offers another version.
 
 **Term**  
 A word or phrase the author uses to name a concept.
+
+**Alias**
+
+A different name the author uses for the same concept.
+
+**Concept sense**
+
+The specific meaning the author gives a term in a passage when the same term also names a different concept elsewhere.
+
+**Key term**
+
+A term the learner needs to understand a chapter or carry out one of its tasks. A learning objective or worked example can establish its importance even when the author uses ordinary type.
 
 **Prerequisite**  
 A concept the learner needs to understand to follow a particular explanation or use another concept.
@@ -62,6 +107,18 @@ Background knowledge a passage relies on and the textbook leaves unexplained.
 
 **Deferred explanation**  
 A situation in which a passage uses a concept and the textbook explains it later. Recognizing a deferred explanation means linking the later explanation back to the passage where the learner first needed it.
+
+**Definition**
+
+A passage in which the author says what a term means. Its citation may lead to a later chapter.
+
+**Inferred meaning**
+
+An interpretation of a term based on how the author uses it. The reader can inspect the passage behind the inference.
+
+**Definition unavailable**
+
+A term occurs in the indexed passages, but those passages give too little evidence to establish its meaning.
 
 **Candidate explanation**  
 A passage elsewhere in the textbook that may explain what a term means in the passage the learner is reading.
@@ -97,8 +154,17 @@ A relationship the assistant identifies between concepts and supports with passa
 **Study goal**  
 The topic a learner wants to understand or the part of a textbook they want to finish reading with a particular reading plan.
 
-**Starting point**  
-The place a learner chooses to begin reading for a particular study goal.
+**Starting point**
+
+The first passage or substantive section a learner chooses for a particular study goal.
+
+**Review material**
+
+A chapter recap, quiz, or answer section that a learner uses after studying the main text.
+
+**Guided example**
+
+A prepared reading route for a specific textbook concept, with starting points based on which prerequisites the learner wants to review.
 
 **Reading identity file**
 
@@ -112,6 +178,14 @@ The learner's study order together with guidance on what to learn from each pass
 
 **Recommended passage**  
 The passage a learner’s reading plan recommends they study or revisit next.
+
+**Exercise**
+
+A question the textbook author gives the learner to answer as practice.
+
+**Exercise set**
+
+A group of exercises the author presents together to help the learner check their understanding of a reading or part of a reading.
 
 **Skill**  
 A specific ability a learner can demonstrate across different tasks.

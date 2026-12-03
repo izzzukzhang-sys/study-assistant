@@ -79,7 +79,7 @@
 
 ## 两种教材怎么验证
 
-- **偏计算的 CFA 教材。** 用现有 Book 1 的组合风险验证跨页关系。项目索引把方差定位到 PDF 第 96 页，把协方差参与组合方差计算的位置定位到第 191–192 页。预期结果是把组合方差列为核心，保留方差与协方差各自在计算中的作用。自测可以问「两项资产均为多头，权重和各自的波动率固定。相关系数下降时，组合风险怎么变？为什么？」[项目概念图说明](book-concept-map.md) · [项目关系索引](../concept-correlation.js) · [CFA Institute 的教材说明](https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/portfolio-risk-return-part-1)
+- **偏计算的 CFA 教材。** 用现有 Book 1 的组合风险验证跨页关系。项目索引把方差定位到 PDF 第 96 页，把协方差参与组合方差计算的位置定位到第 191–192 页。预期结果是把组合方差列为核心，保留方差与协方差各自在计算中的作用。自测可以问「两项资产均为多头，权重和各自的波动率固定。相关系数下降时，组合风险怎么变？为什么？」[项目概念图说明](book-concept-map.md) · [项目关系索引](../src/textbook/concept-correlation.js) · [CFA Institute 的教材说明](https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/portfolio-risk-return-part-1)
 - **偏机制和辨析的教材。** 人工对照 OpenStax《Psychology 2e》的经典条件作用一节，检验排序是否也适用于偏文字和图示的教材。按上述规则，习得、消退、泛化与辨别等学习目标应优先保留。自测可以给出新情境，请读者判断属于哪种过程。巴甫洛夫实验则是可回到书中核对的例子。[OpenStax 教材小节](https://openstax.org/books/psychology-2e/pages/6-2-classical-conditioning)
 
 原型试用可选取获准用于测试的两种教材片段。先人工列出必学概念和关键关系，再对照 Desk 的结果检查漏项、重复、关系方向、页码和问题是否能独立作答。实际替换一条解释和添加一条想法，重新提取后读回，确认笔记保留且教材出处仍能打开。

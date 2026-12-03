@@ -27,13 +27,13 @@ const ReadingIdentity = (() => {
     const dialog = document.querySelector('#position-dialog');
     const preview = dialog.querySelector('#position-preview');
     const marker = dialog.querySelector('#position-marker');
+    const region = dialog.querySelector('#position-region');
+    const openPDF = dialog.querySelector('#position-open-pdf');
     const pageInput = dialog.querySelector('#position-page');
     const status = dialog.querySelector('#position-status');
     const savedButton = dialog.querySelector('#position-saved');
     const currentButton = dialog.querySelector('#position-current');
     const fileInput = dialog.querySelector('#position-import');
-    const formulaPanel = dialog.querySelector('#page-formulas');
-    const formulas = FormulaExtraction.panel(formulaPanel,preview,message => {status.textContent=message;});
     let book, draft, currentMark, localRevision, documentPromise, renderTask, generation = 0, importRequest = 0;
 
     function saved() {
@@ -56,14 +56,15 @@ const ReadingIdentity = (() => {
       }
     }
 
-    async function show(mark, message = '') {
+    async function show(mark, message = '', box) {
       const request = ++generation;
       renderTask?.cancel();
       draft = mark;
       pageInput.value = mark.page;
       preview.querySelector('canvas').hidden = true;
-      formulas.setPage(null);
       marker.hidden = true;
+      region.hidden = true;
+      openPDF.href = book.url + '#page=' + mark.page;
       status.textContent = message || 'Loading page…';
       try {
         documentPromise ||= PDFReader.openPreview(book.url);
@@ -80,11 +81,21 @@ const ReadingIdentity = (() => {
         await renderTask.promise;
         if (request !== generation) return;
         preview.querySelector('canvas').replaceWith(canvas);
-        formulas.setPage(canvas,book.index.pages[mark.page-1],mark.page,book.title);
+        if (box?.length === 4 && box.every(unit) && box[0] < box[2] && box[1] < box[3]) {
+          const [left,top,right,bottom] = box;
+          Object.assign(region.style,{left:left*100+'%',top:top*100+'%',width:(right-left)*100+'%',height:(bottom-top)*100+'%'});
+          region.hidden = false;
+          const target = region.getBoundingClientRect();
+          const center = target.top + target.height / 2;
+          dialog.scrollTop += center - dialog.getBoundingClientRect().top - dialog.clientHeight / 2;
+        }
         drawMarker();
         status.textContent = message || 'PDF ' + label(mark);
       } catch {
-        if (request === generation) status.textContent = 'Page preview unavailable. You can still save the page number.';
+        if (request === generation) {
+          status.textContent = 'Page preview unavailable.';
+          openPDF.hidden = false;
+        }
       }
     }
 
@@ -92,23 +103,24 @@ const ReadingIdentity = (() => {
       if (dialog.open) dialog.close();
       book = next;
     }
-    function open(showFormulas,pageNumber) {
+    function open(reference) {
       currentMark = {format, digest:book.digest, indexVersion:book.index.version, revision:'',
         point:null, ...current()};
-      const requested = Number.isInteger(pageNumber) && pageNumber >= 1 && pageNumber <= book.index.pages.length
-        ? {...currentMark,page:pageNumber} : currentMark;
       const prior = saved();
       localRevision = prior?.revision;
       currentButton.hidden = !prior;
       currentButton.textContent = 'Current passage · page ' + currentMark.page;
       pageInput.max = book.index.pages.length;
       refreshSaved();
-      formulaPanel.open = showFormulas;
-      dialog.querySelector('#position-title').textContent = showFormulas ? 'Extract formulas' : 'Reading position';
+      openPDF.hidden = !reference;
+      dialog.classList.toggle('source-preview',Boolean(reference));
+      dialog.querySelector('#position-title').textContent = reference?.label || 'Reading position';
       dialog.showModal();
-      show(showFormulas ? requested : prior || currentMark);
+      dialog.scrollTop = 0;
+      if (reference) show({...currentMark,page:reference.page},'',reference.box);
+      else show(prior || currentMark);
     }
-    document.querySelector('#reading-position').onclick = () => open(false);
+    document.querySelector('#reading-position').onclick = () => open();
     dialog.addEventListener('close', () => {
       generation++;
       importRequest++;
@@ -116,7 +128,6 @@ const ReadingIdentity = (() => {
       renderTask = null;
       documentPromise?.then(doc => doc.destroy()).catch(() => {});
       documentPromise = null;
-      formulas.setPage(null);
     });
     savedButton.onclick = () => { const mark = saved(); if (mark) show(mark); };
     currentButton.onclick = () => show(currentMark);
@@ -127,7 +138,7 @@ const ReadingIdentity = (() => {
     function place(x,y) {
       const clamp = n => Math.round(Math.min(1, Math.max(0,n)) * 10000) / 10000;
       draft = {...draft, point:[clamp(x),clamp(y)], revision:''};
-      formulas.outlineTo(draft.point);
+      region.hidden = true;
       drawMarker();
       status.textContent = 'PDF ' + label(draft);
     }
@@ -136,10 +147,9 @@ const ReadingIdentity = (() => {
       const rect = preview.getBoundingClientRect();
       const point = [(event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height]
         .map(n => Math.min(1,Math.max(0,n)));
-      if (!formulas.pick(point)) place(...point);
+      place(...point);
     };
     preview.onkeydown = event => {
-      if (event.key === 'Enter' && formulas.pick(draft.point || [.5,.5])) { event.preventDefault(); return; }
       const delta = {ArrowLeft:[-.01,0], ArrowRight:[.01,0], ArrowUp:[0,-.01], ArrowDown:[0,.01]}[event.key];
       if (!delta || preview.querySelector('canvas').hidden) return;
       event.preventDefault();
@@ -200,7 +210,9 @@ const ReadingIdentity = (() => {
       const found = resume(mark);
       status.textContent = 'Saved PDF ' + label(mark) + (found ? '.' : '. Restored by page because the passage could not be identified.');
     };
-    return {setBook, openFormulas:page => open(true,page)};
+    return {setBook, openReference:reference => {
+      if (Number.isInteger(reference.page) && reference.page >= 1 && reference.page <= book.index.pages.length) open(reference);
+    }};
   }
   return {connect};
 })();

@@ -1,7 +1,8 @@
 'use strict';
 
 const NotebookEngine = (() => {
-  const bookIndex = typeof module !== 'undefined' && module.exports ? require('./book-index.js') : BookIndex;
+  const bookIndex = typeof module !== 'undefined' && module.exports ? require('../textbook/book-index.js') : BookIndex;
+  const fieldProfiles = typeof module !== 'undefined' && module.exports ? require('../textbook/field-profiles.js') : FieldProfiles;
   const importanceDimensions = [
     {label:'Learning objective', weight:30}, {label:'Prerequisite role', weight:25},
     {label:'Textbook application', weight:20}, {label:'Reuse across contexts', weight:15},
@@ -36,11 +37,18 @@ const NotebookEngine = (() => {
     return {grade:value, reason, page:source?.page || 0, quote:source?.quote || ''};
   }
 
-  function classify(entries) {
+  function dimensions(profile, name, standard) {
+    return standard.map((dimension,i)=>({...dimension,weight:profile?.[name][i] ?? dimension.weight}));
+  }
+
+  function classify(entries,profile) {
     const targets = new Map();
+    const importance=dimensions(profile,'importance',importanceDimensions);
+    const depth=dimensions(profile,'depth',depthDimensions);
     for (const entry of entries) {
-      entry.importance = weighted(importanceDimensions, entry.importanceGrades, !entry.goalAvailable);
-      entry.depth = weighted(depthDimensions, entry.depthGrades);
+      entry.importance = weighted(importance, entry.importanceGrades, !entry.goalAvailable);
+      entry.depth = weighted(depth, entry.depthGrades);
+      if (profile) entry.profileWeights={importance:profile.importance,depth:profile.depth};
       entry.depthLevel = entry.depth < 30 ? 'brief' : entry.depth < 60 ? 'explain' : 'worked';
       entry.tier = entry.importance >= 35 ? 'support' : 'index';
       if (entry.kind === 'concept' && (entry.importance >= 65 || entry.explicitGoal)) entry.tier = 'core';
@@ -159,7 +167,7 @@ const NotebookEngine = (() => {
         importanceGrades, depthGrades, relations, reviewReason:[...problems].join(' ')
       });
     }
-    return classify(mergeSynonyms(entries));
+    return classify(mergeSynonyms(entries),index.profile);
   }
 
   function cleanMultiline(text) {
@@ -210,10 +218,11 @@ const NotebookEngine = (() => {
   const segmenter = new Intl.Segmenter(undefined, {granularity:'sentence'});
 
   function shortTitle(value) {
-    return clean(value).replace(/^(?:(?:chapter|reading|module|part|unit)\s+)?(?:\d+(?:\.\d+)*|[IVX]+)\b[\s.:–—-]*/iu, '').trim();
+    return clean(value).replace(/^(?:(?:chapter|reading|module|part|unit)\s+)?(?:\d+(?:\.\d+)*|[IVX]+)\b[\s.|:–—-]*/iu, '').trim();
   }
   function eligible(value) {
-    return value.length >= 2 && value.length <= 100 && /[\p{L}]/u.test(value) && !genericTitle.test(value) && !ignoredTerm.test(value);
+    return value.length >= 2 && value.length <= 100 && /[\p{L}]/u.test(value) && !genericTitle.test(value) && !ignoredTerm.test(value) &&
+      !bookIndex.isReferenceLabel(value);
   }
 
   function sentences(index, groupIndex) {
@@ -244,22 +253,29 @@ const NotebookEngine = (() => {
   }
 
   function extractedNames(index, group, records) {
-    const names = new Map();
+    const names = new Map(), emphasized = new Map();
     const add = raw => {
       const name = clean(raw);
       if (eligible(name) && !names.has(key(name))) names.set(key(name), name);
     };
     for (const section of group.sections) add(shortTitle(section.name));
     for (let page = group.page; page <= group.end; page++) {
-      for (const term of index.pages[page-1].terms) add(term);
+      for (const term of index.pages[page-1].terms) if (eligible(term)) emphasized.set(key(term),term);
     }
     for (const source of records) {
       const english = bookIndex.definedSubject(source.quote);
       if (english) add(english);
+      const usage = bookIndex.usageMeaning(source.quote);
+      if (usage) add(usage.term);
+      for (const term of bookIndex.taskTerms(source.quote)) add(term);
+      if (fieldProfiles.evidence(index.profile,'notation',source.quote)) {
+        const named=source.quote.match(/^(?:the )?([\p{L}][\p{L} -]{1,44}?) (?:denotes?|is denoted by)\b/iu)?.[1];
+        if (named) add(named);
+      }
       const chinese = source.quote.match(/^[“「]?([\p{Script=Han}]{2,16})[”」]?(?:是指|指的是|定义为)/u);
       if (chinese) add(chinese[1]);
     }
-    return names;
+    return new Map(bookIndex.completeTerms(emphasized.keys(), names.keys()).map(term=>[term,names.get(term) || emphasized.get(term)]));
   }
 
   function matchSources(names, records) {
@@ -298,22 +314,45 @@ const NotebookEngine = (() => {
       }
     }
     const names = extractedNames(index, group, records);
+    const glossary = bookIndex.vocabulary(index);
+    for (const {term,aliases} of glossary.entriesAt(groupIndex)) {
+      if (!aliases.length && !index.profile?.concepts?.includes(term)) continue;
+      for (const name of [term,...aliases]) if (!names.has(key(name))) names.set(key(name),name);
+    }
     const uses = matchSources(names, records);
+    const byConcept = new Map();
+    const sourceSections = new Map();
+    for (const [term,matches] of uses) {
+      for (const source of matches) {
+        if (!sourceSections.has(source)) {
+          const candidates = group.sections.filter(section=>section.page<=source.page && section.end>=source.page);
+          const sectionId = candidates.length===1 ? candidates[0].id : bookIndex.sectionAt(index,source.page,source.position)?.id;
+          sourceSections.set(source,sectionId);
+        }
+        const sectionId = sourceSections.get(source);
+        const resolved = glossary.resolve(term,sectionId);
+        const identity = resolved?.key || term;
+        if (!byConcept.has(identity)) byConcept.set(identity,{concept:resolved,term:resolved?.term || term,matches:new Set()});
+        byConcept.get(identity).matches.add(source);
+      }
+    }
     const titles = new Set(group.sections.map(section => key(shortTitle(section.name))).filter(eligible));
     const chapterTitle = key(shortTitle(group.title));
     if (eligible(chapterTitle)) titles.add(chapterTitle);
     const inferredGoal = records.some(source => definition.test(source.quote) && [...titles].some(name => key(source.quote).includes(name)));
     const goalAvailable = goals.size > 0 || inferredGoal;
     const entries = [];
-    for (const [term, matches] of uses) {
-      if (!matches.length) continue;
+    for (const {term,concept,matches:sources} of byConcept.values()) {
+      const matches = [...sources].sort((a,b)=>a.page-b.page || a.position-b.position);
       const find = predicate => matches.find(source => predicate(source.quote, source));
+      const field = signal => find(text=>!objective.test(text) && fieldProfiles.evidence(index.profile,signal,text));
       const goal = find((text, source) => goals.has(source));
       const defining = find(text => definition.test(text) && !objective.test(text));
-      const applied = find(text => application.test(text) && !objective.test(text));
-      const rule = find(text => condition.test(text)), compared = find(text => contrast.test(text));
-      const steps = find(text => calculation.test(text)), infer = find(text => reasoning.test(text));
-      const form = find(text => representation.test(text));
+      const numeric=field('calculation'), assumptions=field('assumptions'), derivation=field('derivation'), notation=field('notation');
+      const applied = find(text => application.test(text) && !objective.test(text)) || numeric;
+      const rule = find(text => condition.test(text)) || assumptions, compared = find(text => contrast.test(text));
+      const steps = find(text => calculation.test(text)) || derivation, infer = find(text => reasoning.test(text));
+      const form = find(text => representation.test(text)) || notation;
       const substantive = find(text => key(text) !== term && !objective.test(text));
       const main = defining || applied || substantive || goal || matches[0];
       const reasonGrade = (value, reason, source) => source ? grade(value, reason, source) : grade(0, 'No matching passage found in this chapter.');
@@ -321,40 +360,45 @@ const NotebookEngine = (() => {
         goal ? grade(3, 'Named in a learning objective.', goal) :
           reasonGrade(2, 'Inferred from the section title and explanatory text.', inferredGoal && titles.has(term) && defining),
         grade(0, 'No explicit dependency found.'),
-        applied ? grade(2, 'Used in a worked context.', applied) : reasonGrade(1, 'The text explains its meaning.', defining),
+        applied ? grade(2, applied===numeric ? 'The passage uses the concept in a calculation.' : 'Used in a worked context.', applied) :
+          reasonGrade(1, 'The text explains its meaning.', defining),
         grade(0, 'Distinct applications require evidence of different uses.'),
         compared ? grade(2, 'The author contrasts concepts or uses.', compared) : grade(0, 'No explicit distinction found.')
       ];
       const depthGrades = [
-        steps ? grade(2, 'A calculation or sequence is shown.', steps) : reasonGrade(1, 'The text gives a reason.', infer),
+        steps ? grade(2, steps===derivation ? 'The passage explains a derivation.' : 'A calculation or sequence is shown.', steps) :
+          reasonGrade(1, 'The text gives a reason.', infer),
         reasonGrade(2, 'The passage states a condition or distinction affecting interpretation.', rule || compared),
         grade(0, 'No sourced prerequisite gap identified.'),
-        reasonGrade(2, 'The passage refers to a formula or diagram.', form)
+        reasonGrade(2, form===notation ? 'The passage explains notation or the quantities it represents.' : 'The passage refers to a formula or diagram.', form)
       ];
-      const evidence = [...new Set([main, rule, compared, applied, steps, infer, form, goal].filter(Boolean))].map(({page,quote}) => ({page,quote}));
-      const title = names.get(term);
+      const evidence = [...new Set([main,numeric,assumptions,derivation,notation,rule,compared,applied,steps,infer,form,goal].filter(Boolean))]
+        .map(({page,quote}) => ({page,quote}));
+      const title = names.get(term) || term;
       const section = group.sections.find(s => s.page <= main.page && s.end >= main.page);
       const sectionId = group.sections.filter(s => s.page <= main.page && s.end >= main.page).length === 1 ?
         section.id : bookIndex.sectionAt(index,main.page,main.position)?.id || null;
-      entries.push({id:idFor(groupIndex, title), title, aliases:[], groupIndex, sectionId, origin:'local', kind:'concept',
+      const identity = concept?.scope ? title+'@'+concept.key.slice(concept.key.lastIndexOf('@')+1) : title;
+      entries.push({id:idFor(groupIndex, identity), title, aliases:concept?.aliases || [], conceptKey:concept?.key,
+        groupIndex, sectionId, origin:'local', kind:'concept',
         goalAvailable, explicitGoal:Boolean(goal && (defining || applied || substantive)), evidence, importanceGrades, depthGrades,
         explanation:main.quote, question:'How would you explain ' + title + ' using this chapter?', relations:[], reviewReason:''});
     }
-    for (const source of records) {
-      const connector = source.quote.match(/\b(requires|depends on|is necessary for|is required for|is used to calculate|is used in)\b/iu);
-      if (!connector) continue;
-      const left = key(source.quote.slice(0,connector.index)).replace(/[,.:\s]+$/u, '');
-      const right = key(source.quote.slice(connector.index + connector[0].length)).replace(/^(?:the |an? )/iu,'').trim();
-      const before = entries.find(entry => left === key(entry.title) || left === 'the ' + key(entry.title));
-      const after = entries.find(entry => right === key(entry.title) || right.startsWith(key(entry.title) + '.') || right.startsWith(key(entry.title) + ','));
-      if (!before || !after || before === after) continue;
-      const reverse = /^(?:requires|depends on)$/i.test(connector[0]);
-      const from = reverse ? after : before, to = reverse ? before : after;
-      const type = /is used/i.test(connector[0]) ? 'supports' : 'prerequisiteFor';
-      from.relations.push({type, target:to.title, reason:source.quote, page:source.page, quote:source.quote});
-      from.importanceGrades[1] = grade(type === 'prerequisiteFor' ? 3 : 1, 'The passage describes its role in ' + to.title + '.', source);
+    for (const entry of entries) {
+      const concept = glossary.terms.get(entry.conceptKey);
+      for (const rel of concept?.relations || []) {
+        if (rel.from!==concept.key || rel.groupIndex!==groupIndex) continue;
+        const target = glossary.terms.get(rel.to).term;
+        const {id:sectionId,type,label,inferred,page,quote} = rel;
+        const reason = inferred ? entry.title + ' ' + label + ' ' + target + ' in this example.' : quote;
+        entry.relations.push({type,label,inferred,target,targetKey:rel.to,reason,sectionId,page,quote});
+        const roleGrade = type === 'prerequisiteFor' ? 3 : type === 'supports' ? 1 : 0;
+        if (roleGrade > entry.importanceGrades[1].grade) {
+          entry.importanceGrades[1] = grade(roleGrade, 'The passage describes its role in ' + target + '.', rel);
+        }
+      }
     }
-    for (const entry of classify(entries)) {
+    for (const entry of classify(entries,index.profile)) {
       const limit = {brief:1, explain:2, worked:4}[entry.depthLevel];
       entry.explanation = entry.evidence.slice(0,limit).map(citation => citation.quote).join('\n\n');
       if (entry.depthLevel === 'worked') entry.question = 'How would you apply ' + entry.title + ', and which conditions matter?';
@@ -374,6 +418,6 @@ const NotebookEngine = (() => {
     });
   }
 
-  return {importanceDimensions, depthDimensions, idFor, personalScore, seed, fromModel};
+  return {importanceDimensions, depthDimensions, dimensions, idFor, personalScore, seed, fromModel};
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = NotebookEngine;

@@ -3,7 +3,7 @@
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { randomUUID } = require('node:crypto');
-const NotebookData = require('./notebook-data.js');
+const NotebookData = require('./src/notebook/notebook-data.js');
 
 const pending = new Map();
 const fail = (status, message) => Object.assign(new Error(message), {status});
@@ -47,7 +47,7 @@ async function readDocument(request) {
 async function save(file, digest, body, isChatEdit) {
   const current = await readNotebook(file, digest);
   let doc;
-  if (isChatEdit && !current) throw fail(404, 'Open the book notebook once to create it.');
+  if (isChatEdit && !current) throw fail(404, 'Open Notebook once to create it.');
   try {
     doc = NotebookData.validate(isChatEdit ? NotebookData.apply(current, {type:'chatEdit',document:body}) : body, digest);
   } catch (error) { throw fail(error.status || 400, error.message); }

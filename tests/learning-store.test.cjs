@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const LearningStore = require('../learning-store.js');
-const Practice = require('../practice.js');
+const LearningStore = require('../src/reading/learning-store.js');
+const Practice = require('../src/reading/practice.js');
 
 const prefix = 'study-assistant/v1/book-a/';
 const historyKey = prefix + 'practice/discounting';

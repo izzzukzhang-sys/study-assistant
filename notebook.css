@@ -21,12 +21,13 @@
 .nb-form, .nb-shell form > label, .nb-field { display: grid; gap: .45rem; }
 .nb-shell form > label, .nb-field, .nb-priority { font-size: .85rem; font-weight: 600; }
 .nb-form { gap: .8rem; }
-.nb-shell input:not([type=file]), .nb-shell textarea, .nb-shell select {
+.nb-shell input:not([type=file]), .nb-shell textarea, .nb-shell select:not(.plan-picker) {
   width: 100%; max-width: 100%; min-width: 0; border: 1px solid #b8c7ba;
   background: #fffefb; color: var(--ink); font: inherit; font-weight: 400;
   border-radius: 6px; padding: .55rem .66rem;
 }
-.nb-shell select { padding-right: 1.5rem; }
+.nb-field .plan-picker { width:100%; }
+.nb-shell select:not(.plan-picker) { padding-right: 1.5rem; }
 .nb-shell textarea { resize: vertical; line-height: 1.6; }
 .nb-shell form .nb-buttons { margin-top: .6rem; }
 .nb-goal form label, .nb-form label { max-width: 60rem; }
@@ -48,13 +49,7 @@
 .nb-count, .nb-caption, .nb-list small, .nb-priority small, .nb-details footer, .nb-grades small { color: var(--muted); font-size: .83rem; }
 .nb-count { margin-top: 1rem; padding-bottom: .4rem; border-bottom: 1px solid var(--line); }
 #nb-list { max-height: 70svh; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; padding: .3rem; margin: .3rem -.3rem; }
-.nb-list { padding: 0; margin: 0; list-style: none; }
-.nb-list button {
-  display: grid; gap: .1rem; width: 100%; text-align: left; padding: .58rem .65rem;
-  margin: .05rem 0; border-radius: 6px; line-height: 1.35;
-}
-.nb-list button:hover { background: #e8eee5; }
-.nb-list button[aria-pressed=true] { background: #dae8df; color: #143d32; }
+.nb-list .concept-list-entry { display:grid; gap:.1rem; }
 .nb-list-title { font-weight: 600; }
 .nb-pinned-marker { --icon-fill: currentColor; color: var(--forest); margin-inline-end: .25em; }
 .nb-pinned-marker .desk-icon, .nb-detail a .desk-icon { width: 1em; height: 1em; vertical-align: -.12em; }

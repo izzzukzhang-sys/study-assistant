@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { planFor, passages } = require('./study.js');
-const index = require('./book-index.js');
+const { planFor, passages } = require('../src/reading/study.js');
+const index = require('../src/textbook/book-index.js');
 
 test('the portfolio application is reached through the prerequisites this reader wants to review', () => {
   const pages = start => planFor('portfolio', start).map(id => passages[id].page);
@@ -31,6 +31,22 @@ test('a textbook without an outline or chapter headings keeps the last and openi
   const book=index.catalog({groups,pages,links:[]});
   assert.deepEqual(planFor('group-2','begin',book),['section-2-0']);
   assert.equal(book.passages['section-2-0'].end,23);
+});
+
+test('a reading route skips review sections while preserving later starting points', () => {
+  const names=['Module 1.1: Motion','Key Concepts','Chapter Review','Module 1.2: Energy','Module Quiz 1.2','Answer Key for Module Quizzes'];
+  const pages=names.map(text=>({text,terms:[],headings:[]}));
+  const groups=index.makeSections(pages, [{
+    title:'Reading 1 Mechanics',page:1,
+    children:names.flatMap((title,j)=>j===2 ? [] : [{
+      title,page:j+1,children:j===1 ? [{title:names[2],page:3,children:[]}] : []
+    }])
+  }]);
+  const book=index.catalog({groups,pages,links:[]});
+  assert.deepEqual(Object.keys(book.goals['group-0'].starts),['begin','at-3']);
+  assert.deepEqual(planFor('group-0','begin',book),['section-0-0','section-0-3']);
+  assert.deepEqual(planFor('group-0','at-3',book),['section-0-3']);
+  assert.equal(book.passages['section-0-5'].page,6);
 });
 
 function explanationBook(records, outline) {

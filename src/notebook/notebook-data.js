@@ -13,6 +13,14 @@ const NotebookData = (() => {
         !['core','support','index','pending'].includes(entry.tier) ||
         !Number.isInteger(entry.groupIndex) || !Array.isArray(entry.evidence) || !entry.evidence.every(validAnchor)) return false;
     if (entry.aliases !== undefined && (!Array.isArray(entry.aliases) || !entry.aliases.every(name => string(name, 1000)))) return false;
+    if (entry.conceptKey!==undefined && (!string(entry.conceptKey,1000) || !entry.conceptKey)) return false;
+    if (entry.retained!==undefined && typeof entry.retained!=='boolean') return false;
+    if (entry.profileWeights!==undefined) {
+      const weights=(set,length)=>Array.isArray(set) && set.length===length && set.every(value=>Number.isInteger(value) && value>0) &&
+        set.reduce((sum,value)=>sum+value,0)===100;
+      if (!plain(entry.profileWeights) || !weights(entry.profileWeights.importance,5) || !weights(entry.profileWeights.depth,4)) return false;
+    }
+    if (entry.conceptKey !== undefined && !idOK(entry.conceptKey)) return false;
     if (entry.origin === 'personal') return entry.id.startsWith('personal-') && (!entry.relations || (Array.isArray(entry.relations) && !entry.relations.length));
     const gradesOK = (grades, length) => Array.isArray(grades) && grades.length === length &&
       grades.every(g => plain(g) && (g.grade === null || (Number.isInteger(g.grade) && g.grade >= 0 && g.grade <= 3)) &&
@@ -22,12 +30,16 @@ const NotebookData = (() => {
       gradesOK(entry.importanceGrades, 5) && gradesOK(entry.depthGrades, 4) &&
       ['brief','explain','worked'].includes(entry.depthLevel) && Array.isArray(entry.relations) &&
       entry.relations.every(r => plain(r) && string(r.target, 1000) && string(r.reason,10000) && validAnchor(r) &&
-        ['prerequisiteFor','supports','conditionFor'].includes(r.type));
+        ['prerequisiteFor','supports','conditionFor','related'].includes(r.type) &&
+        (r.targetKey === undefined || idOK(r.targetKey)) &&
+        (r.label === undefined || string(r.label, 1000)) &&
+        (r.inferred === undefined || typeof r.inferred === 'boolean'));
   }
 
   function validate(doc, digest) {
     if (!plain(doc) || doc.version !== 1 || doc.digest !== digest || !/^[a-f0-9]{64}$/.test(doc.digest) ||
         !Number.isSafeInteger(doc.revision) || doc.revision < 0 || !string(doc.title, 1000) ||
+        (doc.generation!==undefined && (!Number.isSafeInteger(doc.generation) || doc.generation<0)) ||
         !string(doc.goal, 4000) || !Array.isArray(doc.entries) || !plain(doc.edits) ||
         !doc.entries.every(validEntry)) throw new Error('Invalid notebook or different textbook. Choose a notebook file exported for this PDF.');
     const ids = new Set(doc.entries.map(entry => entry.id));

@@ -45,8 +45,10 @@ function textbook(name, term, bodies) {
   const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>'];
   const pdfString = value => value.replace(/[\\()]/g, '\\$&');
   for (const [i, title] of ['Chapter 1 Motion', 'Chapter 2 Systems'].entries()) {
+    const lines = Array.isArray(bodies[i]) ? bodies[i] : [bodies[i]];
     const stream = 'BT /B 18 Tf 40 740 Td (' + title + ') Tj 0 -30 Td /B 12 Tf (' + pdfString(term) +
-      ') Tj /R 12 Tf (' + pdfString(bodies[i]) + ') Tj ET';
+      ') Tj /R 12 Tf (' + pdfString(lines[0]) + ') Tj' +
+      lines.slice(1).map(line=>' 0 -18 Td ('+pdfString(line)+') Tj').join('') + ' ET';
     objects.push(
       '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /B 7 0 R /R 8 0 R >> >> /Contents ' + (4 + i * 2) + ' 0 R >>',
       '<< /Length ' + stream.length + ' >>\nstream\n' + stream + '\nendstream'

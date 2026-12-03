@@ -7,22 +7,27 @@
   <link rel="icon" type="image/svg+xml" href="desk-favicon.svg">
   <link rel="stylesheet" href="study.css">
   <link rel="stylesheet" href="notebook.css">
-  <script defer src="study.js"></script>
-  <script defer src="book-concept-map.js"></script>
+  <script defer src="src/reading/study.js"></script>
+  <script defer src="src/textbook/book-concept-map.js"></script>
   <script defer src="vendor/pdfjs/modules.js"></script>
-  <script defer src="book-index.js"></script>
-  <script defer src="concept-correlation.js"></script>
-  <script defer src="formula-extraction.js"></script>
-  <script defer src="pdf-reader.js"></script>
-  <script defer src="book-source.js"></script>
-  <script defer src="practice.js"></script>
-  <script defer src="learning-store.js"></script>
-  <script defer src="reading-identity.js"></script>
-  <script defer src="notebook-engine.js"></script>
-  <script defer src="notebook-data.js"></script>
-  <script defer src="notebook-view.js"></script>
-  <script defer src="notebook-controller.js"></script>
-  <script defer src="workspace.js"></script>
+  <script defer src="src/textbook/field-profiles.js"></script>
+  <script defer src="src/textbook/book-index.js"></script>
+  <script defer src="src/textbook/concept-correlation.js"></script>
+  <script defer src="src/textbook/formula-extraction.js"></script>
+  <script defer src="src/textbook/import-coverage.js"></script>
+  <script defer src="src/textbook/pdf-text-recovery.js"></script>
+  <script defer src="src/textbook/pdf-reader.js"></script>
+  <script defer src="src/textbook/textbook-exercises.js"></script>
+  <script defer src="src/textbook/book-source.js"></script>
+  <script defer src="src/reading/practice.js"></script>
+  <script defer src="src/reading/learning-store.js"></script>
+  <script defer src="src/reading/reading-identity.js"></script>
+  <script defer src="src/notebook/notebook-engine.js"></script>
+  <script defer src="src/notebook/notebook-data.js"></script>
+  <script defer src="src/notebook/notebook-refresh.js"></script>
+  <script defer src="src/notebook/notebook-view.js"></script>
+  <script defer src="src/notebook/notebook-controller.js"></script>
+  <script defer src="src/desk/workspace.js"></script>
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
@@ -31,6 +36,7 @@
     <symbol id="desk-i-reading-route" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 5h8.5a3.5 3.5 0 0 1 0 7h-7a3.5 3.5 0 0 0 0 7H17"/></g></symbol>
     <symbol id="desk-i-whole-book" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6Q8 3 2.5 4.5v14Q8 17 12 20q4-3 9.5-1.5v-14Q16 3 12 6Zm0 0v14"/></g></symbol>
     <symbol id="desk-i-book-notebook" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M3 7h4m-4 5h4m-4 5h4m4-9h5m-5 4h3"/></g></symbol>
+    <symbol id="desk-i-exercises" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 2 2 3-4m-5 13 2 2 3-4m3-9h10m-10 5h8m-8 6h10"/></g></symbol>
     <symbol id="desk-i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="6.25"/><path d="m14.6 14.6 5.3 5.3"/></g></symbol>
     <symbol id="desk-i-favorite" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path fill="var(--icon-fill,none)" d="m12 2.8 2.8 5.9 6.4 1-4.6 4.6 1 6.4-5.6-3.1-5.6 3.1 1-6.4-4.6-4.6 6.4-1Z"/></g></symbol>
     <symbol id="desk-i-pin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(35 12 12)"><path fill="var(--icon-fill,none)" d="M8 3.5h8l-1.2 2.8v4.3l2.7 3v1.1h-11v-1.1l2.7-3V6.3Z"/><path d="M12 15v6"/></g></g></symbol>
@@ -55,7 +61,8 @@
         <button id="correlation-tab" type="button"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-correlation"/></svg>Concept correlation</button>
         <button id="map-tab" type="button"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-reading-route"/></svg>Reading route</button>
         <button id="coverage-tab" type="button"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-whole-book"/></svg>Whole book</button>
-        <button id="notebook-tab" type="button"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-book-notebook"/></svg>Book notebook</button>
+        <button id="notebook-tab" type="button"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-book-notebook"/></svg>Notebook</button>
+        <button id="exercises-tab" type="button"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-exercises"/></svg>Exercises</button>
       </nav>
       <section class="import-bar is-empty" id="book-picker" aria-label="Textbooks">
         <div class="import-actions">
@@ -74,7 +81,7 @@
         <button class="secondary" id="reading-position" type="button">Reading position</button>
       </header>
       <dialog id="position-dialog" aria-labelledby="position-title">
-        <header class="section-title"><h2 id="position-title">Reading position</h2><form method="dialog"><button aria-label="Close reading position">Close</button></form></header>
+        <header class="section-title"><h2 id="position-title">Reading position</h2><div class="position-header-actions"><a id="position-open-pdf" target="_blank" rel="noopener" hidden>Open PDF in new tab</a><form method="dialog"><button aria-label="Close reading position">Close</button></form></div></header>
         <div class="position-controls">
           <label>PDF page <input id="position-page" type="number" min="1" step="1" required></label>
           <button type="button" class="text-action" id="position-current" hidden></button>
@@ -82,14 +89,8 @@
         </div>
         <p id="position-hint">Select a spot on the page, or focus the page and use the arrow keys to move the marker.</p>
         <div id="position-preview" role="group" tabindex="0" aria-label="Bookmark location on PDF page" aria-describedby="position-hint">
-          <canvas hidden></canvas><span id="position-marker" hidden></span><span id="formula-region" hidden></span>
+          <canvas hidden></canvas><span id="position-marker" hidden></span><span id="position-region" hidden></span>
         </div>
-        <details id="page-formulas">
-          <summary>Page formulas</summary>
-          <p class="formula-hint" role="status"></p>
-          <button type="button" class="secondary formula-capture" aria-pressed="false" disabled>Select formula region</button>
-          <div class="formula-list"></div>
-        </details>
         <div class="position-controls">
           <button class="primary" id="position-apply">Save and resume</button>
           <button class="secondary" id="position-export">Export identity file</button>
