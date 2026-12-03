@@ -2,6 +2,58 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const BookIndex = require('../book-index.js');
 
+function glyph(str, x, y, width, hasEOL = false) {
+  return {str, width, height:10, transform:[10,0,0,10,x,y], hasEOL};
+}
+
+test('a numbered equation with stacked operands points to the printed equation, retaining the surrounding prose', () => {
+  const items = [
+    glyph('Use the relation D = εE.',100,345,100,true),
+    glyph('Thus we obtain: ',290,322,35), glyph('',359,310,0,true),
+    glyph('D',359,310,8), glyph('(r) =',367,310,24),
+    glyph('q',402,317,4), glyph('',395,303,0,true),
+    glyph('4',395,303,5), glyph('πr',400,303,10), glyph('2',410,306,4),
+    {...glyph('(5.51)',461,310,24,true), fontName:'bold'}, glyph('Restore the direction.',290,289,100,true)
+  ];
+  const page = BookIndex.pageRecord(items,new Set(['bold']));
+  assert.equal(page.text,
+    'Use the relation D = εE. Thus we obtain: D(r) [see Eq. (5.51) in the original] Restore the direction.');
+  assert.equal(BookIndex.search([page],'(5.51)',false)[0].position,page.text.indexOf('(5.51)'));
+  assert.ok(![...page.terms,...page.headings].some(value => value.includes('in the original')));
+});
+
+test('linear equations, footnote marks and a number in a different column stay searchable verbatim', () => {
+  const read = items => BookIndex.pageRecord(items,new Set()).text;
+  const linear = [glyph('F = ',10,100,20),glyph('ma ',32,100,15),glyph('(2)',85,100,10,true)];
+  assert.equal(read(linear),'F = ma (2)');
+  const numbered = [glyph('x = ',10,100,20),glyph('q',35,107,8),glyph(' k ',60,93,8),glyph('(3)',90,100,10,true)];
+  assert.equal(read(numbered),'x = q k (3)');
+  const otherColumn = [glyph('x = ',10,100,20),glyph('q',40,107,8),glyph(' ab ',35,93,19),glyph('(3)',300,100,10,true)];
+  assert.equal(read(otherColumn),'x = q ab (3)');
+  const unnumbered = [glyph('x = ',10,100,20),glyph('q',40,107,8),glyph(' ab',35,93,19)];
+  assert.equal(read(unnumbered),'x = q ab');
+  assert.equal(read([...unnumbered,glyph(' (3) is cited in prose.',80,100,100,true)]),'x = q ab (3) is cited in prose.');
+  const leftOfSign = [glyph('a + b = ',10,100,50),glyph('q',25,107,8),glyph(' ab ',26,93,19),glyph('(3)',85,100,10,true)];
+  assert.equal(read(leftOfSign),'a + b = q ab (3)');
+  assert.equal(read(linear.map(({str,hasEOL}) => ({str,hasEOL}))),'F = ma (2)');
+});
+
+test('a base with stacked subscript and superscript stays in the indexed equation', () => {
+  for (const base of [
+    [glyph('A = ',10,100,20), glyph('x',32,100,5)],
+    [glyph('A = x',10,100,27)]
+  ]) {
+    const items = [
+      ...base, glyph('i',37,95,3), glyph('2',37,105,4),
+      glyph(' + y ',42,100,18), glyph('(4)',86,100,10,true),
+      glyph('This is the next sentence.',10,80,100,true)
+    ];
+    const page = BookIndex.pageRecord(items,new Set());
+    assert.equal(page.text,'A = xi2 + y (4) This is the next sentence.');
+    assert.equal(BookIndex.search([page],'+ y',false)[0].position,page.text.indexOf('+ y'));
+  }
+});
+
 function indexedPages(pages, outline) {
   const records = pages.map(page => ({ terms: [], headings: [], ...page }));
   const groups = BookIndex.makeSections(records, outline);

@@ -1,7 +1,7 @@
 'use strict';
 
 const BookIndex = (() => {
-  const version = 4;
+  const version = 6;
   const sentences = new Intl.Segmenter(undefined, {granularity:'sentence'});
   const clean = text => text.replace(/\s+/g, ' ').trim();
   const generic = /^(?:learning outcome|los\b|module\b|chapter\b|reading\b|figure\b|table\b|answer\b|example\b|professor|question\b|key concept|contents\b|solution\b|appendix\b|note\b)/i;
@@ -13,8 +13,76 @@ const BookIndex = (() => {
     return t;
   }
 
+  // PDF text items carry glyph positions, but a drawn fraction bar is not a
+  // character. Keep a source pointer for a stacked RHS with a printed number.
+  function stackedRightHandSide(items, labelIndex) {
+    const label = items[labelIndex];
+    const h = label.height, [,,,,labelX,labelY] = label.transform;
+    const upper = [], lower = [], baseline = [];
+    let leftEdge = Infinity, rightEdge = -Infinity;
+    for (let i = labelIndex - 1; i >= 0; i--) {
+      const item = items[i];
+      if (typeof item.str !== 'string') return;
+      if (!item.str.trim()) continue;
+      const [a,b,c,,x,y] = item.transform || [];
+      const right = x + item.width;
+      if (!(a > 0 && b === 0 && c === 0 && right <= labelX && Math.abs(y-labelY) < h)) return;
+      const equal = item.str.lastIndexOf('=');
+      if (equal >= 0) {
+        // The label and equality sign share a baseline. Both halves of the
+        // stack must be to the right of the sign and overlap horizontally.
+        const suffix = item.str.slice(equal+1);
+        if (Math.abs(y-labelY) > h*.25 || labelX-rightEdge > h*8 || leftEdge-right > h*2 ||
+            /[\p{L}\p{N}]{3,}/u.test(suffix)) return;
+        if (/[\p{L}\p{N}]/u.test(suffix)) baseline.push({left:x,right});
+        // A superscript and subscript can overlap each other beside a base.
+        // Require two substantial operands with clear space at their midline.
+        const operand = run => run.left >= right && run.height >= item.height*.8;
+        const denominators = lower.filter(operand);
+        if (upper.filter(operand).some(top => denominators.some(bottom => {
+          const start = Math.max(top.left,bottom.left), end = Math.min(top.right,bottom.right);
+          return start < end && !baseline.some(run => run.right > start-h*.35 && run.left < end+h*.35);
+        }))) return i;
+        return;
+      }
+      // Do not take a sentence or a different column into the equation.
+      if (/[\p{L}]{4,}/u.test(item.str) || (rightEdge !== -Infinity && rightEdge-right > h*8)) return;
+      leftEdge = Math.min(leftEdge,x);
+      rightEdge = Math.max(rightEdge,right);
+      const run = {left:x,right,height:item.height};
+      if (y > labelY+h*.3) upper.push(run);
+      else if (y < labelY-h*.3) lower.push(run);
+      else baseline.push(run);
+    }
+  }
+
+  function pageText(items) {
+    const parts = [];
+    let start = 0;
+    function appendOriginal(end) {
+      for (; start < end; start++) {
+        const item = items[start];
+        if (typeof item.str === 'string') parts.push(item.str + (item.hasEOL ? ' ' : ''));
+      }
+    }
+    for (const [i,label] of items.entries()) {
+      if (typeof label.str !== 'string') continue;
+      const number = label.str.trim();
+      if (!/^\(\d+(?:[.-]\d+)*[a-z]?\)$/i.test(number) || !label.hasEOL || !(label.height > 0) || !label.transform ||
+          label.transform[0] <= 0 || label.transform[1] !== 0 || label.transform[2] !== 0) continue;
+      const first = stackedRightHandSide(items,i);
+      if (first === undefined || first < start) continue;
+      appendOriginal(first);
+      const lhs = items[first].str.slice(0,items[first].str.lastIndexOf('=')).trimEnd();
+      parts.push(lhs + ' [see Eq. ' + number + ' in the original] ');
+      start = i+1;
+    }
+    appendOriginal(items.length);
+    return clean(parts.join(''));
+  }
+
   function pageRecord(items, boldFonts) {
-    let text = '', run = '', previous = '', line = '';
+    let run = '', previous = '', line = '';
     const terms = new Set(), headings = [];
     function flush() {
       const term = usableTerm(run);
@@ -32,11 +100,10 @@ const BookIndex = (() => {
       if (boldFonts.has(item.fontName)) run += item.str;
       previous = item.fontName;
       line += item.str;
-      text += item.str;
-      if (item.hasEOL) { text += ' '; flush(); endLine(); }
+      if (item.hasEOL) { flush(); endLine(); }
     }
     flush(); endLine();
-    return {text: clean(text), terms: [...terms], headings};
+    return {text:pageText(items), terms: [...terms], headings};
   }
 
   function makeSections(pages, outline) {
