@@ -29,10 +29,6 @@ const NotebookEngine = (() => {
     return 100 * total / (3 * available);
   }
 
-  function personalScore(entry, bonus = 0) {
-    return Math.min(100, entry.importance + ([8, 15].includes(bonus) ? bonus : 0));
-  }
-
   function grade(value, reason, source) {
     return {grade:value, reason, page:source?.page || 0, quote:source?.quote || ''};
   }
@@ -125,15 +121,16 @@ const NotebookEngine = (() => {
       if (!evidence.length) problems.add('A verified textbook excerpt is needed.');
       function readGrades(items, dimensions) {
         if (!Array.isArray(items) || items.length !== dimensions.length) problems.add('Incomplete score breakdown.');
-        return dimensions.map((dimension, i) => {
+        return dimensions.map((_, i) => {
           const item = items?.[i];
           const value = item?.grade;
           if (!Number.isInteger(value) || value < 0 || value > 3 || !clean(item?.reason)) {
             problems.add('A score or its reason is missing.');
             return grade(0, 'Awaiting review.');
           }
-          const citation = value || item.quote || item.page ? resolve(item) : null;
-          if (!citation && (value || item.quote || item.page)) {
+          const needsCitation = value || item.quote || item.page;
+          const citation = needsCitation ? resolve(item) : null;
+          if (needsCitation && !citation) {
             problems.add('A score cites text outside the supplied chapter.');
             return grade(0, 'Source needs review.');
           }
@@ -252,7 +249,7 @@ const NotebookEngine = (() => {
     return records;
   }
 
-  function extractedNames(index, group, records) {
+  function extractedNames(index, group, records, notation) {
     const names = new Map(), emphasized = new Map();
     const add = raw => {
       const name = clean(raw);
@@ -270,7 +267,7 @@ const NotebookEngine = (() => {
       const usage = bookIndex.usageMeaning(source.quote);
       if (usage) add(usage.term);
       for (const term of bookIndex.taskTerms(source.quote)) add(term);
-      if (fieldProfiles.evidence(index.profile,'notation',source.quote)) {
+      if (notation?.test(source.quote)) {
         const named=source.quote.match(/^(?:the )?([\p{L}][\p{L} -]{1,44}?) (?:denotes?|is denoted by)\b/iu)?.[1];
         if (named) add(named);
       }
@@ -315,7 +312,8 @@ const NotebookEngine = (() => {
         goals.add(records[j]);
       }
     }
-    const names = extractedNames(index, group, records);
+    const patterns = fieldProfiles.evidencePatterns(index.profile);
+    const names = extractedNames(index, group, records, patterns.notation);
     const glossary = bookIndex.vocabulary(index);
     for (const {term,aliases,definitions} of glossary.entriesAt(groupIndex)) {
       if (!aliases.length && !definitions.some(source=>source.groupIndex===groupIndex) && !index.profile?.concepts?.includes(term)) continue;
@@ -324,15 +322,17 @@ const NotebookEngine = (() => {
     const uses = matchSources(names, records);
     const byConcept = new Map();
     const sourceSections = new Map();
+    function sectionFor(source) {
+      if (!sourceSections.has(source)) {
+        const candidates = group.sections.filter(section=>section.page<=source.page && section.end>=source.page);
+        const sectionId = candidates.length===1 ? candidates[0].id : bookIndex.sectionAt(index,source.page,source.position)?.id;
+        sourceSections.set(source,sectionId);
+      }
+      return sourceSections.get(source);
+    }
     for (const [term,matches] of uses) {
       for (const source of matches) {
-        if (!sourceSections.has(source)) {
-          const candidates = group.sections.filter(section=>section.page<=source.page && section.end>=source.page);
-          const sectionId = candidates.length===1 ? candidates[0].id : bookIndex.sectionAt(index,source.page,source.position)?.id;
-          sourceSections.set(source,sectionId);
-        }
-        const sectionId = sourceSections.get(source);
-        const resolved = glossary.resolve(term,sectionId,source);
+        const resolved = glossary.resolve(term,sectionFor(source),source);
         const identity = resolved?.key || term;
         if (!byConcept.has(identity)) byConcept.set(identity,{concept:resolved,term:resolved?.term || term,matches:new Set()});
         byConcept.get(identity).matches.add(source);
@@ -352,10 +352,11 @@ const NotebookEngine = (() => {
     const entries = [];
     for (const {term,concept,matches:sources,definition:defining} of byConcept.values()) {
       const matches = [...sources].sort((a,b)=>a.page-b.page || a.position-b.position);
-      const find = predicate => matches.find(source => predicate(source.quote, source));
-      const field = signal => find(text=>!objective.test(text) && fieldProfiles.evidence(index.profile,signal,text));
-      const goal = find((text, source) => goals.has(source));
-      const numeric=field('calculation'), assumptions=field('assumptions'), derivation=field('derivation'), notation=field('notation');
+      const find = predicate => matches.find(source => predicate(source.quote));
+      const field = pattern => pattern && find(text => !objective.test(text) && pattern.test(text));
+      const goal = matches.find(source => goals.has(source));
+      const numeric=field(patterns.calculation), assumptions=field(patterns.assumptions);
+      const derivation=field(patterns.derivation), notation=field(patterns.notation);
       const applied = find(text => application.test(text) && !objective.test(text)) || numeric;
       const rule = find(text => condition.test(text)) || assumptions, compared = find(text => contrast.test(text));
       const steps = find(text => calculation.test(text)) || derivation, infer = find(text => reasoning.test(text));
@@ -385,9 +386,7 @@ const NotebookEngine = (() => {
         evidence.push({page:source.page,quote:source.quote});
       }
       const title = names.get(term) || term;
-      const section = group.sections.find(s => s.page <= main.page && s.end >= main.page);
-      const sectionId = group.sections.filter(s => s.page <= main.page && s.end >= main.page).length === 1 ?
-        section.id : bookIndex.sectionAt(index,main.page,main.position)?.id || null;
+      const sectionId = sectionFor(main) || null;
       const identity = concept?.scope ? title+'@'+concept.key.slice(concept.key.lastIndexOf('@')+1) : title;
       entries.push({id:idFor(groupIndex, identity), title, aliases:concept?.aliases || [], conceptKey:concept?.key, scope:concept?.scope,
         groupIndex, sectionId, origin:'local', kind:'concept',
@@ -428,6 +427,6 @@ const NotebookEngine = (() => {
     });
   }
 
-  return {importanceDimensions, depthDimensions, dimensions, idFor, personalScore, seed, fromModel};
+  return {importanceDimensions, depthDimensions, dimensions, idFor, seed, fromModel};
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = NotebookEngine;

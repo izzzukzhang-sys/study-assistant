@@ -4,6 +4,62 @@ This glossary defines the vocabulary we use to design the study assistant.
 
 ## Language
 
+**Study package**
+
+A set of study materials a learner prepares with their own AI from a textbook, slides, lecture notes or personal notes. The learner can follow the outline to one reading, study its definitions and formulas, and check the original material.
+
+**Chapter**
+
+A division of the study material that groups related readings in the source’s order.
+
+**Reading**
+
+A unit of study with a short overview and its own definitions and formula references. A reading can contain several sections, such as the numbered modules in a CFA reading.
+
+**Study outline**
+
+A guide to the chapters and readings in the material. Each overview helps the learner see what to look for and guides the AI as it examines the selected reading.
+
+**Provisional overview**
+
+A preview based on headings or a table of contents that still needs to be checked against the material it describes.
+
+**Source locator**
+
+The reference that identifies both the original material and the spot where the learner can check a particular item, such as a passage on a page or a diagram on a slide.
+
+**Source evidence**
+
+The original words, notation or visual material a learner can inspect at a source locator.
+
+**AI explanation**
+
+An account of an idea in the AI’s own words. The learner can compare it with the source evidence it draws on.
+
+**Web supplement**
+
+A separately cited explanation from the web that addresses a gap in the learner’s material.
+
+**Extraction check**
+
+A comparison of a proposed definition or formula with the original passage to judge whether its meaning, notation and conditions fit the reading.
+
+**Extraction score**
+
+The share of items found in an independent review of the requested source material that the AI captured correctly. The learner receives one score for the whole request after extraction is complete.
+
+**Learning gap**
+
+An explanation the learner needs to meet the study goal but the supplied material leaves out. A faithful extraction can still leave a learning gap.
+
+**Research recommendation**
+
+The AI’s brief account of the overall extraction result and why consulting another source would or would not help the learner. It covers all the material the learner asked the AI to prepare.
+
+**Self-check**
+
+A short question the learner can use to recall a definition or apply a formula. The learner can show or hide the answer and follow its reference to the source.
+
 **Textbook study assistant**  
 A learning tool that organizes a textbook's passages around a learner's goals and understanding. It helps the learner choose what to study next and find the relevant explanations, formulas, and exercises in the original textbook.
 

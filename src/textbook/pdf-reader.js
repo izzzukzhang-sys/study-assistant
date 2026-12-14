@@ -1,6 +1,11 @@
 'use strict';
 
 const PDFReader = (() => {
+  async function fingerprint(bytes) {
+    const hash = await crypto.subtle.digest('SHA-256',bytes);
+    return Array.from(new Uint8Array(hash),byte => byte.toString(16).padStart(2,'0')).join('');
+  }
+
   const moduleURL = source => URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
   let library;
   function loadLibrary() {
@@ -118,5 +123,5 @@ const PDFReader = (() => {
     return api.getDocument({url, isEvalSupported:false, useSystemFonts:true, useWorkerFetch:false,
       useWasm:false, verbosity:0}).promise;
   }
-  return {indexPDF, openPreview};
+  return {fingerprint, indexPDF, openPreview};
 })();

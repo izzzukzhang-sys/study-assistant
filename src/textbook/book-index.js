@@ -304,14 +304,13 @@ const BookIndex = (() => {
     return topics;
   }
 
-  function termPatterns(pages, groups, profile) {
+  function termPatterns(pages, groups, rangesByPage, profile) {
     const vocabulary = new Set(pages.flatMap(p => p.terms));
     const taught = new Set();
     for (const page of pages) for (const term of formulaTopics(page)) taught.add(term);
     const targeted=fieldProfiles.conceptPattern(profile);
-    const entries = sectionEntries(groups);
     for (const [i,page] of pages.entries()) {
-      for (const {bodyStart,end} of passageRanges(page,i+1,entries).filter(isStudyPassage)) {
+      for (const {bodyStart,end} of rangesByPage[i].filter(isStudyPassage)) {
         for (const {segment,name:alias,definition} of passageSentences(page.text.slice(bodyStart,end))) {
           if (targeted && !segment.trimEnd().endsWith('?')) {
             for (const [name] of segment.matchAll(targeted)) taught.add(name.toLowerCase());
@@ -360,11 +359,11 @@ const BookIndex = (() => {
     const pairs = new Map();
     for (const [term,places] of locations) {
       if (places.length < 2 || places.length > 30) continue;
+      const score=(1+Math.min(term.length,30)/18)/places.length;
       for (let a=0; a<places.length; a++) for (let b=a+1; b<places.length; b++) {
         const first=places[a], second=places[b];
         if (first.group === second.group || first.page === second.page) continue;
         const key=first.id+'|'+second.id;
-        const score=(1+Math.min(term.length,30)/18)/places.length;
         if (!pairs.has(key)) pairs.set(key,{first,second,term,best:score,score:0});
         const pair=pairs.get(key);
         pair.score+=score;
@@ -693,22 +692,6 @@ const BookIndex = (() => {
     return '';
   }
 
-  function chapterExcerpts(index, group) {
-    const entries = sectionEntries(index.groups);
-    const pages = [];
-    for (let page = group.page; page <= group.end; page++) {
-      const record = index.pages[page-1];
-      const shared = index.groups.some(other => other !== group && other.page <= page && other.end >= page);
-      const ranges = shared ? passageRanges(record,page,entries).filter(range => range.group === group) :
-        [{start:0, end:record.text.length}];
-      for (const {start,end} of ranges) {
-        const text = record.text.slice(start,end).trim();
-        if (text) pages.push({page,text});
-      }
-    }
-    return pages;
-  }
-
   function sectionAt(index, page, position) {
     const record = index.pages[page-1];
     if (!record || !Number.isInteger(page) || !Number.isInteger(position) || position < 0 || position >= record.text.length) return null;
@@ -717,11 +700,12 @@ const BookIndex = (() => {
   }
 
   function* passageSources(pages, groups, sectionPageLimit=Infinity, profile) {
-    const patterns = termPatterns(pages,groups,profile);
     const entries = sectionEntries(groups);
+    const rangesByPage = pages.map((page,i) => passageRanges(page,i+1,entries));
+    const patterns = termPatterns(pages,groups,rangesByPage,profile);
     for (const [i,record] of pages.entries()) {
-      const page = i+1, ranges = passageRanges(record,page,entries)
-        .filter(({section}) => page-section.page < sectionPageLimit);
+      const page = i+1, ranges = sectionPageLimit === Infinity ? rangesByPage[i] :
+        rangesByPage[i].filter(({section}) => page-section.page < sectionPageLimit);
       if (!ranges.length) continue;
       const occurrences = termOccurrences(record.text,patterns);
       for (const range of ranges) {
@@ -1064,6 +1048,6 @@ const BookIndex = (() => {
     }
     return {passages,goals,connections:[...(curated?.connections || []),...index.links]};
   }
-  return {version,pageRecord,makeSections,chapterSummary,chapterExcerpts,excerpt,search,definedSubject,taskTerms,formulaTopics,completeTerms,usageMeaning,meaning,sectionAt,mapConnections,vocabulary,suggestExplanations,catalog,isReferenceLabel};
+  return {version,pageRecord,makeSections,chapterSummary,excerpt,search,definedSubject,taskTerms,formulaTopics,completeTerms,usageMeaning,meaning,sectionAt,mapConnections,vocabulary,suggestExplanations,catalog,isReferenceLabel};
 })();
 if (typeof module !== 'undefined') module.exports = BookIndex;

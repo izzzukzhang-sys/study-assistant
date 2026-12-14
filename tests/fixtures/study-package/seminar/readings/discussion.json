@@ -1,0 +1,34 @@
+{
+  "id": "discussion",
+  "sections": [
+    {
+      "id": "slide",
+      "title": "Discussion",
+      "items": [
+        {
+          "id": "thermal-lag",
+          "kind": "mention",
+          "title": "Thermal lag",
+          "evidenceId": "prompt"
+        }
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "prompt",
+      "page": 1,
+      "label": "Explain thermal lag.",
+      "match": "Explain thermal lag."
+    }
+  ],
+  "selfChecks": [
+    {
+      "id": "check",
+      "question": "Does this slide explain what thermal lag means?",
+      "answer": "It asks for an explanation and gives none.",
+      "evidenceId": "prompt"
+    }
+  ],
+  "supplements": []
+}

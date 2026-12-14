@@ -3,7 +3,7 @@
 const BookSource = {
   digest: '17f6dfc8a2a433addd511f17d9654a5a5e4948fe76cc2297d65bd3713b575f94',
 
-  async connect({input, folder, shelf, shelfLabel, status}, activate, preview) {
+  connect({input, folder, shelf, shelfLabel, status}, activate, preview) {
     let database;
     let activeDigest;
     let busy = false;
@@ -12,6 +12,18 @@ const BookSource = {
     const referenceCache = new Map();
     const report = message => { status.textContent = message; };
     const titleOf = file => (file.name || 'Uploaded textbook').replace(/\.pdf$/i,'');
+    function pdfLink(file,digest) {
+      const url = sourceURLs.get(digest) || URL.createObjectURL(file);
+      return {
+        url,
+        retain() { sourceURLs.set(digest,url); },
+        release() { if (sourceURLs.get(digest) !== url) URL.revokeObjectURL(url); }
+      };
+    }
+    function clearSelection() {
+      activeDigest = undefined;
+      shelf.value = '';
+    }
     function setBusy(value) {
       busy=value;
       input.disabled=folder.disabled=shelf.disabled=value;
@@ -148,8 +160,7 @@ const BookSource = {
       let bytes;
       if (!digest) {
         bytes=new Uint8Array(await file.arrayBuffer());
-        const hash=await crypto.subtle.digest('SHA-256',bytes);
-        digest=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+        digest=await PDFReader.fingerprint(bytes);
       }
       const key='book-index/'+BookIndex.version+'/'+digest;
       const current=await read(key);
@@ -165,8 +176,9 @@ const BookSource = {
         }
       }
       function bookInfo() {
-        if (!sourceURLs.has(digest)) sourceURLs.set(digest,URL.createObjectURL(file));
-        return {url:sourceURLs.get(digest),digest,title:titleOf(file),reprocess:selected=>choose(file,digest,null,selected)};
+        const source = pdfLink(file,digest);
+        source.retain();
+        return {url:source.url,digest,title:titleOf(file),reprocess:selected=>choose(file,digest,null,selected)};
       }
       let index=previous;
       const extracting=previous?.version!==BookIndex.version || Boolean(profile);
@@ -227,19 +239,21 @@ const BookSource = {
       } catch (error) { preview?.(null); showError(error); }
       finally { renderShelf(); setBusy(false); }
     }
-    setBusy(true);
-    try {
-      database=await new Promise((resolve,reject)=>{
-        const req=indexedDB.open('study-assistant-books',1);
-        req.onupgradeneeded=()=>req.result.createObjectStore('pdfs');
-        req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error);
-      });
-      await loadShelf().catch(()=>{});
-      const digest=await read('active-book') || this.digest;
-      const file=books.get(digest) || await read(digest);
-      if (file instanceof Blob) await open(file,digest,true);
-    } catch (error) { preview?.(null); showError(error); }
-    finally { renderShelf(); setBusy(false); }
+    async function restore() {
+      setBusy(true);
+      try {
+        database=await new Promise((resolve,reject)=>{
+          const req=indexedDB.open('study-assistant-books',1);
+          req.onupgradeneeded=()=>req.result.createObjectStore('pdfs');
+          req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error);
+        });
+        await loadShelf().catch(()=>{});
+        const digest=await read('active-book') || BookSource.digest;
+        const file=books.get(digest) || await read(digest);
+        if (file instanceof Blob) await open(file,digest,true);
+      } catch (error) { preview?.(null); showError(error); }
+      finally { renderShelf(); setBusy(false); }
+    }
     input.onchange=()=>{
       const file=input.files[0];
       input.value='';
@@ -262,5 +276,7 @@ const BookSource = {
       if (books.has(choice)) return choose(books.get(choice),choice);
       return choose(folderBooks.get(choice),null,choice);
     };
+    restore();
+    return {clearSelection,pdfLink};
   }
 };

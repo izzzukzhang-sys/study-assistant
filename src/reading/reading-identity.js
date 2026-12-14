@@ -56,7 +56,7 @@ const ReadingIdentity = (() => {
       }
     }
 
-    async function show(mark, message = '', box) {
+    async function show(mark, message = '', box, source) {
       const request = ++generation;
       renderTask?.cancel();
       draft = mark;
@@ -64,11 +64,10 @@ const ReadingIdentity = (() => {
       preview.querySelector('canvas').hidden = true;
       marker.hidden = true;
       region.hidden = true;
-      openPDF.href = book.url + '#page=' + mark.page;
+      openPDF.href = (source || book).url + '#page=' + mark.page;
       status.textContent = message || 'Loading page…';
       try {
-        documentPromise ||= PDFReader.openPreview(book.url);
-        const doc = await documentPromise;
+        const doc = source?.doc || await (documentPromise ||= PDFReader.openPreview(book.url));
         if (request !== generation) return;
         const page = await doc.getPage(mark.page);
         if (request !== generation) return;
@@ -91,6 +90,7 @@ const ReadingIdentity = (() => {
         }
         drawMarker();
         status.textContent = message || 'PDF ' + label(mark);
+        return true;
       } catch {
         if (request === generation) {
           status.textContent = 'Page preview unavailable.';
@@ -103,7 +103,21 @@ const ReadingIdentity = (() => {
       if (dialog.open) dialog.close();
       book = next;
     }
+    function openSource(source, reference) {
+      if (!Number.isInteger(reference.page) || reference.page < 1 || reference.page > source.doc.numPages) return false;
+      dialog.classList.add('source-preview','package-preview');
+      dialog.querySelector('#position-title').textContent = reference.label;
+      preview.removeAttribute('aria-describedby');
+      preview.setAttribute('aria-label','Source on PDF page ' + reference.page);
+      openPDF.hidden = false;
+      dialog.showModal();
+      dialog.scrollTop = 0;
+      return show({page:reference.page},'',reference.box,source);
+    }
     function open(reference) {
+      dialog.classList.remove('package-preview');
+      preview.setAttribute('aria-describedby','position-hint');
+      preview.setAttribute('aria-label','Bookmark location on PDF page');
       currentMark = {format, digest:book.digest, indexVersion:book.index.version, revision:'',
         point:null, ...current()};
       const prior = saved();
@@ -143,6 +157,7 @@ const ReadingIdentity = (() => {
       status.textContent = 'PDF ' + label(draft);
     }
     preview.onclick = event => {
+      if (dialog.classList.contains('package-preview')) return;
       if (preview.querySelector('canvas').hidden) return;
       const rect = preview.getBoundingClientRect();
       const point = [(event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height]
@@ -150,6 +165,7 @@ const ReadingIdentity = (() => {
       place(...point);
     };
     preview.onkeydown = event => {
+      if (dialog.classList.contains('package-preview')) return;
       const delta = {ArrowLeft:[-.01,0], ArrowRight:[.01,0], ArrowUp:[0,-.01], ArrowDown:[0,.01]}[event.key];
       if (!delta || preview.querySelector('canvas').hidden) return;
       event.preventDefault();
@@ -210,7 +226,7 @@ const ReadingIdentity = (() => {
       const found = resume(mark);
       status.textContent = 'Saved PDF ' + label(mark) + (found ? '.' : '. Restored by page because the passage could not be identified.');
     };
-    return {setBook, openReference:reference => {
+    return {setBook, openSource, openReference:reference => {
       if (Number.isInteger(reference.page) && reference.page >= 1 && reference.page <= book.index.pages.length) open(reference);
     }};
   }

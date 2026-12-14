@@ -1,0 +1,16 @@
+{
+  "format": "study-package/v1",
+  "revision": 1,
+  "title": "Seminar",
+  "source": {
+    "sha256": "be5ca728eafb04a5e331b0d5db756a0cd508e6239aed2b710f3c1a33db071ffd",
+    "pages": 1
+  },
+  "scope": "Slide 1",
+  "reading": {
+    "id": "discussion",
+    "title": "Discussion",
+    "overview": "The slide asks you to explain thermal lag.",
+    "provisional": false
+  }
+}

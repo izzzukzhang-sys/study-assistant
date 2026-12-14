@@ -14,14 +14,13 @@ const NotebookData = (() => {
         !Number.isInteger(entry.groupIndex) || !Array.isArray(entry.evidence) || !entry.evidence.every(validAnchor)) return false;
     if (entry.aliases !== undefined && (!Array.isArray(entry.aliases) || !entry.aliases.every(name => string(name, 1000)))) return false;
     if (entry.scope !== undefined && !string(entry.scope, 1000)) return false;
-    if (entry.conceptKey!==undefined && (!string(entry.conceptKey,1000) || !entry.conceptKey)) return false;
+    if (entry.conceptKey !== undefined && !idOK(entry.conceptKey)) return false;
     if (entry.retained!==undefined && typeof entry.retained!=='boolean') return false;
     if (entry.profileWeights!==undefined) {
       const weights=(set,length)=>Array.isArray(set) && set.length===length && set.every(value=>Number.isInteger(value) && value>0) &&
         set.reduce((sum,value)=>sum+value,0)===100;
       if (!plain(entry.profileWeights) || !weights(entry.profileWeights.importance,5) || !weights(entry.profileWeights.depth,4)) return false;
     }
-    if (entry.conceptKey !== undefined && !idOK(entry.conceptKey)) return false;
     if (entry.origin === 'personal') return entry.id.startsWith('personal-') && (!entry.relations || (Array.isArray(entry.relations) && !entry.relations.length));
     const gradesOK = (grades, length) => Array.isArray(grades) && grades.length === length &&
       grades.every(g => plain(g) && (g.grade === null || (Number.isInteger(g.grade) && g.grade >= 0 && g.grade <= 3)) &&
@@ -78,7 +77,7 @@ const NotebookData = (() => {
     }
     const current = doc.entries.filter(entry => entry.origin !== 'local');
     return {...doc, goal, edits,
-      entries:mergeEntries(mergeEntries(doc.entries, imported.entries), current)};
+      entries:mergeEntries(doc.entries, imported.entries.concat(current))};
   }
 
   function forGoal(doc, goal) {

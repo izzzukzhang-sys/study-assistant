@@ -2,6 +2,17 @@
 
 Install the dependencies with `npm ci` in this folder with Node.js 22 or newer. Run `npm start` and open [Study Desk](http://127.0.0.1:4173) in Chrome. Choose **Open textbook PDF** or select **Open textbook folder** to list its PDFs in the **Bookshelf**. The desk indexes each selected book locally and saves the PDF and index in this browser. The bookshelf keeps opened books across restarts. To see unopened files from a folder again after restarting, select that folder again.
 
+## Study one reading with your own AI
+
+Give your AI the [outline skill](skills/study-outline/SKILL.md), the other [preparation skills](docs/study-package-format.md), a PDF and the section you want to study. Keep the original PDF alongside the package folder. You can try the [Seminar folder](tests/fixtures/study-package/seminar/) with its [one-page slide](tests/fixtures/study-package/Seminar.pdf).
+
+1. Choose **Open study package**. Select the folder containing `book.json`, choose **Matching PDF**, then **Open package**.
+2. Choose a reading in the outline. A single slide opens directly. Desk checks the PDF fingerprint and selected citations without indexing the book. Open a citation to check the original and use **Reveal answer** to check your recall.
+3. Use **Save note** to keep a personal note. Visit the source, then choose **Mark as read** when finished. Reopen the same pair in this browser to retrieve your work. Clearing site data removes browser records.
+4. To update, select the revised folder and matching PDF yourself. Check **Earlier records for review** when an ID or the cited evidence has changed.
+
+The AI reports extraction quality once for the request. A complete review can still reveal a missing explanation. Only your AI can ask whether to research it. Desk makes no AI or research calls. The existing **Import private study pack** command adds curation to an indexed textbook and uses a separate format.
+
 ## Carry your reading position to another device
 
 With a textbook open, choose **Reading position**. Enter a PDF page and click the sentence or formula you want to return to. You can also focus the preview and move the marker with the arrow keys. **Export identity file** downloads a small JSON bookmark containing the PDF fingerprint, page, relative marker position, study route and revision.
@@ -55,9 +66,9 @@ For the recognized 2027 CFA Level I SchweserNotes Book 1, **Reading route** list
 
 ### Use a reading plan alongside the PDF
 
-With the original textbook open, choose **Reading route → Import reading plan**. For CFA Book 1, select the [Portfolio Risk Measures plan](docs/examples/cfa-module-8-2-reading-plan.md). Follow the core steps or use the shorter diversification route. Each citation opens the original PDF preview. Desk keeps the imported plan for this PDF in this browser.
+With the original textbook open, choose **Reading route → Import reading plan** and select the Markdown file. Each citation opens the original PDF preview. Desk keeps the imported plan for this PDF in this browser.
 
-To prepare another plan in Codex, ask it to use the [textbook-reading-plan skill](skills/textbook-reading-plan/SKILL.md) with your PDF and passage. The [reading plan format](docs/reading-plan-format.md) describes the handoff and how Desk checks citations.
+The [reading plan format](docs/reading-plan-format.md) describes the Markdown handoff and how Desk checks citations.
 
 ### Practice in the money-weighted return route
 
@@ -94,20 +105,10 @@ Alternatively, set `STUDY_CHROME` to an installed Chromium executable. Opening `
 | --- | --- |
 | `npm test` | Reading plans, passage ownership, explanation matching, search offsets, practice phases, concurrent persistence and recovery. |
 | `npm run test:browser` | Generated textbooks: PDF extraction, Unicode search, shared-page and continued-passage navigation, source links across book switches, cache recovery, concurrent answers across restart, reading-goal preservation, keyboard continuity, reload, mobile layout and per-book progress when storage is unavailable. No private PDF is needed. |
-| `npm run test:cfa` | The recognized CFA edition: reading routes, practice and delayed review, concurrent review acknowledgements, explanation citations, and fresh checks after recovery from damaged practice records. |
-| `npm run test:all` | Runs the three suites above with the CFA fixture. |
-| `npm run test:openstax` | Set `OPENSTAX_CH16_PDF` to the [chapter 16 PDF](docs/field-profile-validation.md#electromagnetism) for definition search and the free-space equation in both field profiles. |
-| `npm run benchmark:calculation` | Checks the [Module 8.2 calculation](docs/calculation-benchmark.md) against chat exports and their cited pages in the original CFA PDF. |
-| `npm run benchmark:conflicts` | Reports controlled disagreements, affected results and reasons for withholding. Requires no book. |
+| `npm run test:package` | Study package preparation, delivery, direct opening, source navigation and personal records across revisions. |
+| `npm run test:all` | Runs the unit and browser suites, including package checks, without private PDFs. |
 
-Set `CFA_BOOK1_PDF` to the supplied 2027 Book 1 before running the CFA checks, for example in PowerShell:
-
-```powershell
-$env:CFA_BOOK1_PDF = 'C:\path\to\CFA 2027 Level I Schweser Notes Book 1.pdf'
-npm run test:all
-```
-
-Browser tests use isolated temporary profiles. Static-mode tests run offline. Notebook integration tests use temporary disk storage and loopback HTTP to check first saves, conflicts, disk failures, Codex writeback and the attachment round trip. The CFA notebook test checks local extraction and reopens a saved edit. A missing CFA fixture fails the explicit CFA test command.
+Browser tests use isolated temporary profiles. Static-mode tests run offline. Notebook integration tests use temporary disk storage and loopback HTTP to check first saves, conflicts, disk failures, Codex writeback and the attachment round trip.
 
 ## Engineering reference
 

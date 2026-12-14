@@ -77,8 +77,8 @@ const FieldProfiles = (() => {
     }).sort((a,b)=>b.score-a.score);
     return scores[0]?.score>=3 && scores[0].score-(scores[1]?.score || 0)>=2 ? scores[0].profile : available.find(profile=>profile.id==='general');
   }
-  function evidence(profile, signal, text) {
-    return profile?.signals.includes(signal) && signals[signal].test(text);
+  function evidencePatterns(profile) {
+    return Object.fromEntries((profile?.signals || []).map(name => [name,signals[name]]));
   }
   function conceptPattern(profile) {
     const phrases=(profile?.concepts || []).slice().sort((a,b)=>b.length-a.length);
@@ -87,6 +87,6 @@ const FieldProfiles = (() => {
       ')(?![\\p{L}\\p{N}])','giu');
   }
 
-  return {general:builtIn[0],builtIn,validate,latest,save,choose,evidence,conceptPattern};
+  return {general:builtIn[0],builtIn,validate,latest,save,choose,evidencePatterns,conceptPattern};
 })();
 if (typeof module!=='undefined') module.exports=FieldProfiles;

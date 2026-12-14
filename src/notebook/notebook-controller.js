@@ -27,7 +27,10 @@ const NotebookController = (() => {
   function storage(digest, disk) {
     const url = '/api/notebooks/' + digest;
     if (disk) return {
-      read:async () => (await json(url)).notebook,
+      async read() {
+        const {notebook} = await json(url);
+        return notebook === null ? null : NotebookData.validate(notebook, digest);
+      },
       write:async doc => (await json(url, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(doc)})).revision
     };
     async function transact(doc) {
@@ -115,10 +118,6 @@ const NotebookController = (() => {
     let status = disk ? 'Saved on this computer.' : 'Saved in this browser.';
     function render() { if (!disposed) view?.render(); }
 
-    async function read() {
-      const saved = await store.read();
-      return saved === null ? null : NotebookData.validate(saved, book.digest);
-    }
     async function change(action) {
       const write = writes.then(async () => {
         if (['idea','explanation','chatEdit'].includes(action.type)) {
@@ -128,7 +127,7 @@ const NotebookController = (() => {
         const next = NotebookData.validate(NotebookData.apply(doc, action), book.digest);
         try { next.revision = await store.write(next); }
         catch (error) {
-          if (error.status === 409) doc = await read() || doc;
+          if (error.status === 409) doc = await store.read() || doc;
           throw error;
         }
         doc = next;
@@ -160,7 +159,7 @@ const NotebookController = (() => {
     async function initialize() {
       root.textContent = 'Opening notebook…';
       try {
-        doc = await read();
+        doc = await store.read();
         if (disposed) return;
         if (NotebookRefresh.needed(doc,book.index)) {
           const entries = [];
@@ -179,7 +178,7 @@ const NotebookController = (() => {
               doc=next;
             } catch (error) {
               if (error.status!==409 || attempt>=2) throw error;
-              doc=await read();
+              doc=await store.read();
               if (disposed) return;
             }
           }

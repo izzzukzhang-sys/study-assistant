@@ -61,8 +61,8 @@ function practicePlan(attempts = practiceAttempts()) {
   return Practice.plan(attempts, practiceSession, reviewed);
 }
 
-function recommended() {
-  const next = order().find(id => passageStatus(id) !== 'Read');
+function recommended(ids = order()) {
+  const next = ids.find(id => passageStatus(id) !== 'Read');
   if (next === 'npv' && passageStatus('present') === 'Read') {
     if (practicePlan()?.blocksReading) return 'present';
   }
@@ -406,7 +406,7 @@ function render({preserveSearchFocus = false} = {}) {
     ? new Set([...previousExplanations.querySelectorAll('details[open]')].map(row=>row.dataset.explanation)) : null;
   const ids = order();
   const read = ids.filter(id => passageStatus(id) === 'Read').length;
-  const next = recommended();
+  const next = mode === 'map' ? recommended(ids) : null;
   document.querySelector('#progress-label').textContent = read + ' of ' + ids.length + (ids.length === 1 ? ' passage read' : ' passages read');
   const bar = document.querySelector('#progress');
   bar.max = ids.length;
@@ -477,7 +477,7 @@ function setSidebarOpen(open, restoreFocus = true) {
   appShell.classList.toggle('sidebar-open',open);
   sidebarToggle.setAttribute('aria-expanded',String(open));
   deskContent.inert=open;
-  if (open) sidebarNav.querySelector('[aria-current="page"]')?.focus();
+  if (open) (sidebarNav.hidden ? document.querySelector('#open-package') : sidebarNav.querySelector('[aria-current="page"]'))?.focus();
   else if (restoreFocus) sidebarToggle.focus();
 }
 sidebarToggle.onclick = () => setSidebarOpen(true);
@@ -777,6 +777,10 @@ function showImportPreview(book) {
     importPreview.hidden=true;
     importPreview.replaceChildren();
     previewBook=null;
+    if (packageReader.active) {
+      showPackage(packageReader.active);
+      return;
+    }
     if (whole) {
       document.querySelector('#book-name').textContent=conceptMapBook.title;
       document.title=conceptMapBook.title+' · Study Assistant';
@@ -791,6 +795,7 @@ function showImportPreview(book) {
     return;
   }
   if (importPreview.hidden) {
+    document.querySelector('#package-workspace').hidden=true;
     planImportRequest++;
     openChapters.clear();
     document.querySelector('#book-name').textContent=book.title;
@@ -844,6 +849,14 @@ function loadStudyCatalog(book) {
   verifiedCFA = Boolean(curated);
   ({passages,goals,connections} = BookIndex.catalog(whole,curated));
   chapterSummaries = new Map(whole.groups.map(group => [group,BookIndex.chapterSummary(whole,group,curated?.readingSummaries)]));
+  goalId = savedGoal();
+  startId = goalId ? savedChoice(goals[goalId].starts,'start/'+goalId) : undefined;
+  selected = recommended() || goals[goalId]?.target || Object.keys(passages)[0];
+  conceptView = {};
+  correlationBook = null;
+  correlationState = null;
+  evidence = null;
+  setMenus();
 }
 document.querySelector('#private-study-import').addEventListener('change', async event => {
   const input = event.currentTarget;
@@ -857,21 +870,31 @@ document.querySelector('#private-study-import').addEventListener('change', async
     if (book !== conceptMapBook) return;
     const remembered = PrivateCuration.install(raw,book,curationStorage());
     loadStudyCatalog(book);
-    goalId = savedGoal();
-    startId = goalId ? savedChoice(goals[goalId].starts,'start/'+goalId) : undefined;
-    selected = recommended() || goals[goalId]?.target || Object.keys(passages)[0];
-    conceptView = {};
-    correlationBook = null; correlationState = null; evidence = null;
-    setMenus();
     render();
     status.textContent = remembered ? 'Private study pack loaded on this browser.' : 'Private study pack loaded for this session.';
   } catch(error) { status.textContent = error.message; }
 });
-BookSource.connect({
+function showPackage(title) {
+  planImportRequest++;
+  notebook?.dispose();
+  notebook = whole = conceptMapBook = null;
+  root.hidden = notebookRoot.hidden = sidebarNav.hidden = readingPlanControls.hidden = true;
+  document.querySelector('#route-settings').hidden = document.querySelector('#reading-position').hidden = true;
+  document.querySelector('#book-name').textContent = title;
+  document.title = title + ' · Study Assistant';
+  document.querySelector('#book-picker').classList.remove('is-empty');
+  bookSource.clearSelection();
+  document.querySelector('#file-status').textContent = '';
+  document.querySelector('#package-workspace').hidden = deskContent.hidden = false;
+  appShell.classList.add('has-book');
+  setSidebarOpen(false);
+}
+const bookSource = BookSource.connect({
   input:document.querySelector('#attach'), folder:document.querySelector('#book-folder'),
   shelf:document.querySelector('#book-shelf'), shelfLabel:document.querySelector('#shelf-label'),
   status:document.querySelector('#file-status')
 }, async book => {
+  packageReader.close();
   importPreview.hidden=true;
   importPreview.replaceChildren();
   previewBook=null;
@@ -894,19 +917,12 @@ BookSource.connect({
   importedPlan=loadReadingPlan();
   readingPlanStatus.textContent='';
   loadStudyCatalog(book);
-  goalId=savedGoal();
-  startId=goalId ? savedChoice(goals[goalId].starts,'start/'+goalId) : undefined;
-  selected=recommended() || goals[goalId]?.target || Object.keys(passages)[0];
-  conceptView={};
-  correlationBook=null;
-  correlationState=null;
-  evidence=null; query=''; resultLimit=25;
+  query=''; resultLimit=25;
   document.querySelector('#book-name').textContent=book.title;
   document.title=book.title+' · Study Assistant';
   mode=book.showContents || !goalId ? 'coverage' : 'map';
   root.replaceChildren();
   appShell.classList.add('has-book');
-  setMenus();
   render();
   sidebarNav.hidden=false;
   deskContent.hidden=false;
@@ -915,3 +931,4 @@ BookSource.connect({
   window.scrollTo(0,0);
   if (book.reprocessed) await notebook.prepare();
 },showImportPreview);
+const packageReader = PackageReader.connect({showPackage, openSource:readingIdentity.openSource, escapeHTML, pdfLink:bookSource.pdfLink});

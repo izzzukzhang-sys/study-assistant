@@ -29,6 +29,9 @@
   <script defer src="src/notebook/notebook-refresh.js"></script>
   <script defer src="src/notebook/notebook-view.js"></script>
   <script defer src="src/notebook/notebook-controller.js"></script>
+  <script defer src="src/reading/study-package.js"></script>
+  <script defer src="src/desk/package-records.js"></script>
+  <script defer src="src/desk/package-reader.js"></script>
   <script defer src="src/desk/workspace.js"></script>
 </head>
 <body>
@@ -70,6 +73,7 @@
         <div class="import-actions">
           <input id="attach" type="file" accept=".pdf,application/pdf" disabled><label for="attach" class="primary"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-file-plus"/></svg>Open textbook PDF</label>
           <input id="book-folder" type="file" webkitdirectory disabled><label for="book-folder" class="secondary"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-folder"/></svg>Open textbook folder</label>
+          <button id="open-package" type="button" class="secondary" aria-haspopup="dialog"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-reading-route"/></svg>Open study package</button>
           <div id="shelf-label" class="bookshelf" hidden><label for="book-shelf">Bookshelf</label><select id="book-shelf" disabled></select></div>
         </div>
         <span role="status" id="file-status"></span>
@@ -112,10 +116,23 @@
         <div class="progress"><span id="progress-label"></span><progress id="progress" aria-label="Passages read in this route"></progress></div>
       </section>
       <div id="workspace"></div>
+      <div id="package-workspace" hidden></div>
       <div id="notebook-workspace" hidden></div>
       <p id="save-status" role="status"></p>
     </main>
   </div>
+  <dialog id="package-dialog" aria-labelledby="package-title">
+    <h2 id="package-title">Open study package</h2>
+    <form id="package-import">
+      <p>Choose the folder containing book.json and the original PDF. Both stay on this device.</p>
+      <label>Package folder<input id="package-folder" type="file" webkitdirectory required></label>
+      <label>Matching PDF<input id="package-pdf" type="file" accept=".pdf,application/pdf" required></label>
+      <button id="package-submit" type="submit" class="primary">Open package</button>
+    </form>
+    <div id="package-selection"></div>
+    <p id="package-status" role="status"></p>
+    <button id="package-cancel" class="secondary" type="button">Cancel</button>
+  </dialog>
   <noscript>This local study workspace needs JavaScript to display your plan.</noscript>
 </body>
 </html>

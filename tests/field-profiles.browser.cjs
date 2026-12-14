@@ -92,8 +92,11 @@ test('upgrading older indexes and reprocessing keeps progress on the same PDF pa
     ' is a measure of motion.',' is used in a collision.'
   ]));
   await waitForBook(page,'Earlier textbook');
+  const currentVersion = await page.evaluate(() => whole.version);
+  const previousVersions = [4,5,6,7];
+  assert.ok(currentVersion > Math.max(...previousVersions));
   async function installPreviousIndex(version) {
-    await page.evaluate(async version=>{
+    await page.evaluate(async ({version,previousVersions})=>{
       const db=await new Promise((resolve,reject)=>{
         const request=indexedDB.open('study-assistant-books',1);
         request.onsuccess=()=>resolve(request.result);
@@ -121,21 +124,21 @@ test('upgrading older indexes and reprocessing keeps progress on the same PDF pa
         const tx=db.transaction('pdfs','readwrite');
         const books=tx.objectStore('pdfs');
         books.delete(current);
-        for (const oldVersion of [4,5,6]) books.delete('book-index/'+oldVersion+'/'+active);
+        for (const oldVersion of previousVersions) books.delete('book-index/'+oldVersion+'/'+active);
         books.put(stored,'book-index/'+version+'/'+active);
         tx.oncomplete=resolve;
         tx.onerror=()=>reject(tx.error);
       });
       db.close();
       localStorage.setItem('study-assistant/v1/'+active+'/read/'+newID,'1');
-    }, version);
+    }, {version,previousVersions});
   }
-  for (const version of [4,5,6]) {
+  for (const version of previousVersions) {
     await installPreviousIndex(version);
     await page.reload();
     await waitForBook(page,'Earlier textbook');
     await page.getByRole('button',{name:'Whole book',exact:true}).click();
-    assert.equal(await page.evaluate(()=>whole.version),7);
+    assert.equal(await page.evaluate(()=>whole.version),currentVersion);
     const chapter=page.locator('#book-groups .book-group').first();
     await chapter.locator('summary').click();
     assert.match(await chapter.getByRole('listitem').innerText(),/· Read/);

@@ -1,0 +1,24 @@
+{
+  "coverage": {
+    "complete": true,
+    "unchecked": []
+  },
+  "correct": 0,
+  "eligible": 0,
+  "misses": [],
+  "unsupported": [],
+  "uncertain": [],
+  "gaps": [
+    {
+      "id": "meaning",
+      "readingId": "discussion",
+      "description": "What does thermal lag mean?",
+      "critical": true
+    }
+  ],
+  "research": {
+    "recommended": true,
+    "reason": "The slide asks for an explanation but supplies none.",
+    "decision": "declined"
+  }
+}

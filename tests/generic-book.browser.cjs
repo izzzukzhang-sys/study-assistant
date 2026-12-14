@@ -171,7 +171,7 @@ test('a generic textbook offers a cited later explanation while preserving the c
   await page.waitForFunction(() => !document.querySelector('#attach').disabled);
   await page.getByLabel('Open textbook PDF').setInputFiles(textbook('Mechanics.pdf', '', [
     'Momentum helps us describe motion. Sample <em>use</em>.',
-    'Momentum is the product of mass and velocity. Sample <em>definition</em>.'
+    'Momentum is the product of mass and velocity (sample <em>definition</em>). Unrelated sentence.'
   ]));
   await ready(page, 'Mechanics');
   await selectOpeningSection(page);
@@ -189,6 +189,7 @@ test('a generic textbook offers a cited later explanation while preserving the c
   assert.match(await explanations.locator('blockquote').first().innerText(), /Momentum helps us describe motion/);
   assert.match(await explanations.locator('blockquote').last().innerText(), /Momentum is the product of mass and velocity/);
   assert.match(await explanations.locator('blockquote').last().innerText(), /<em>definition<\/em>/);
+  assert.doesNotMatch(await explanations.locator('blockquote').last().innerText(), /Unrelated sentence/);
   assert.equal(await explanations.locator('em').count(), 0);
   const explanationLink = explanations.getByRole('link', { name: 'Read explanation · PDF p. 2', exact: true });
   assert.match(await explanationLink.getAttribute('href'), /^blob:.*#page=2$/);
