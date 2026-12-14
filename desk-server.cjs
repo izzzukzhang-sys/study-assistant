@@ -7,6 +7,7 @@ const { readFile } = require('node:fs/promises');
 const publicFiles = new Set([
   'index.html', 'desk-favicon.svg', 'study.css', 'notebook.css', 'vendor/pdfjs/modules.js',
   'src/desk/workspace.js',
+  'src/textbook/private-curation.js',
   'src/textbook/book-concept-map.js', 'src/textbook/book-index.js', 'src/textbook/book-source.js',
   'src/textbook/concept-correlation.js', 'src/textbook/field-profiles.js', 'src/textbook/formula-extraction.js',
   'src/textbook/import-coverage.js', 'src/textbook/pdf-reader.js', 'src/textbook/pdf-text-recovery.js',
@@ -14,7 +15,7 @@ const publicFiles = new Set([
   'src/notebook/notebook-controller.js', 'src/notebook/notebook-data.js', 'src/notebook/notebook-engine.js',
   'src/notebook/notebook-refresh.js', 'src/notebook/notebook-view.js',
   'src/reading/learning-store.js', 'src/reading/practice.js', 'src/reading/reading-identity.js',
-  'src/reading/study.js'
+  'src/reading/reading-plan.js', 'src/reading/study.js'
 ]);
 const mediaTypes = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 const ocrAssets = new Map([

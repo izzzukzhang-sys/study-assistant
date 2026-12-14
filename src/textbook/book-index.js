@@ -2,7 +2,7 @@
 
 const BookIndex = (() => {
   const fieldProfiles = typeof module!=='undefined' && module.exports ? require('./field-profiles.js') : FieldProfiles;
-  const version = 7;
+  const version = 8;
   const sentences = new Intl.Segmenter(undefined, {granularity:'sentence'});
   const clean = text => text.replace(/\s+/g, ' ').trim();
   const generic = /^(?:learning outcome|los\b|module\b|chapter\b|reading\b|figure\b|table\b|answer\b|example\b|professor|question\b|key concept|contents\b|solution\b|appendix\b|note\b)/i;
@@ -97,7 +97,7 @@ const BookIndex = (() => {
       run = '';
     }
     function endLine() {
-      const candidate = clean(line);
+      const candidate = clean(line.replace(/\[see (?:equation|Eq\. \([^)]+\)) in the original\]/g,' '));
       if (candidate.length>3 && candidate.length<125 && (headings.length<7 || chapterHeading.test(candidate) || isSectionHeading(candidate))) {
         headings.push(candidate);
       }
@@ -254,48 +254,73 @@ const BookIndex = (() => {
     return (start ? '…' : '') + text.slice(start,start+max).trim() + (start+max < text.length ? '…' : '');
   }
 
-  function search(pages, query, explanationsFirst) {
+  function search(pages, query, explanationsFirst, groups) {
     const term=clean(query), lowerTerm=term.toLowerCase();
     if (!term) return [];
-    const pattern=literalPattern(term);
+    const pattern=literalPattern(term), entries=groups && sectionEntries(groups);
     const results=[];
     for (const [i,page] of pages.entries()) {
-      const matches=page.text.matchAll(pattern), first=matches.next().value;
+      const first=page.text.matchAll(pattern).next().value;
       if (!first) continue;
-      let position=first.index, rank=page.terms.includes(lowerTerm)?1:2;
-      const headings=page.headings.filter(heading => clean(heading).toLowerCase()===lowerTerm ||
-        /^(?:chapter|module|reading|part|unit)\s+[\dIVX]+\b/i.test(heading))
-        .map(name=>headingSpan(page,{name})).filter(Boolean);
-      for (let match=first; match; match=matches.next().value) {
-        const start=headings.reduce((latest,heading)=>heading.end<=match.index ? Math.max(latest,heading.end) : latest,0);
-        if (definitionAt(page.text.slice(start),match.index-start,match[0].length)) {
-          rank=0; position=match.index; break;
+      const ranges=entries ? passageRanges(page,i+1,entries).filter(isStudyPassage) : searchRanges(page,lowerTerm);
+      const hit={page:i+1,rank:ranges.length && page.terms.includes(lowerTerm)?1:2,position:first.index};
+      for (const {bodyStart,end} of ranges) {
+        for (const {definition} of passageSentences(page.text.slice(bodyStart,end))) {
+          if (definition?.term!==lowerTerm) continue;
+          hit.rank=0;
+          hit.position=bodyStart+definition.position;
+          if (entries) hit.quote=definition.quote;
+          break;
         }
+        if (hit.rank===0) break;
       }
-      results.push({page:i+1,rank,position});
+      results.push(hit);
     }
     return explanationsFirst ? results.sort((a,b)=>a.rank-b.rank || a.page-b.page) : results;
+  }
+
+  // Before the outline is available, only split on recognizable extracted headings.
+  function searchRanges(page, term) {
+    const headings=page.headings.filter(heading => clean(heading).toLowerCase()===term || chapterHeading.test(heading) || isSectionHeading(heading))
+      .map(name=>headingSpan(page,{name})).filter(Boolean).sort((a,b)=>a.start-b.start);
+    return [{end:0},...headings].map(({end},i)=>({bodyStart:end,end:headings[i]?.start ?? page.text.length}));
+  }
+
+  function isStudyPassage({group,section}) {
+    return !referenceSection.test(group.title) && !referenceSection.test(section.name);
+  }
+
+  // A display can name the quantity being calculated without defining it.
+  // Keep conditions in the source context even when the profile has no cues.
+  function formulaTopics(page) {
+    const topics = [];
+    for (const {role,layout,context} of page.formulas || []) {
+      if (role!=='reusable' || layout!=='display' || !context) continue;
+      const subject = context.match(/(?:^|[.!?]\s+)(?:the )?([\p{L}][\p{L}\p{N}’' -]{2,63}?) (?:in (?:free space|a vacuum|vacuum) )?(?:is|are) (?:therefore )?(?:given|calculated|expressed|written|obtained)\b/iu)?.[1];
+      if (!subject || /^(?:it|this|that|they|these|we|which)\b/iu.test(subject)) continue;
+      const term = usableTerm(subject);
+      if (term) topics.push(term.toLowerCase());
+    }
+    return topics;
   }
 
   function termPatterns(pages, groups, profile) {
     const vocabulary = new Set(pages.flatMap(p => p.terms));
     const taught = new Set();
+    for (const page of pages) for (const term of formulaTopics(page)) taught.add(term);
     const targeted=fieldProfiles.conceptPattern(profile);
     const entries = sectionEntries(groups);
     for (const [i,page] of pages.entries()) {
-      for (const {section,group,bodyStart,end} of passageRanges(page,i+1,entries)) {
-        if (referenceSection.test(group.title) || referenceSection.test(section.name)) continue;
-        for (const {segment} of sentences.segment(page.text.slice(bodyStart,end))) {
+      for (const {bodyStart,end} of passageRanges(page,i+1,entries).filter(isStudyPassage)) {
+        for (const {segment,name:alias,definition} of passageSentences(page.text.slice(bodyStart,end))) {
           if (targeted && !segment.trimEnd().endsWith('?')) {
             for (const [name] of segment.matchAll(targeted)) taught.add(name.toLowerCase());
           }
-          const alias = namingEvidence(segment);
           if (alias) {
             taught.add(alias.term);
             taught.add(alias.alias);
           }
-          const term = definitionSentence(segment,alias)?.term;
-          if (term) taught.add(term.toLowerCase());
+          if (definition) taught.add(definition.term);
           const usage = usageMeaning(segment);
           if (usage) taught.add(usage.term.toLowerCase());
           for (const name of taskTerms(segment)) taught.add(name.toLowerCase());
@@ -376,7 +401,7 @@ const BookIndex = (() => {
       for (const clause of instruction.split(nextAction)) {
         if (!startsAction.test(clause)) continue;
         const object = clause.replace(startsAction,'').replace(/^(?:the|an?)\s+/i,'')
-          .split(/[.!?()]|\s+(?:using|given|when|based on|assuming|of (?:this|these|those)|(?:with|from|for|to|in|under|by) (?:a|an|the|this|these|those))\b/i)[0].trim();
+          .split(/[.!?()]|\s+(?:using|given|when|based on|assuming|of (?:this|these|those)|(?:with|from|for|to|in|under|by) (?:a|an|the|this|these|those|two|three|both|\d+))\b/i)[0].trim();
         // A comma list, an explicit comparison, or a repeated modifier identifies separate objects.
         const coordinated = object.includes(',') || /^compare\b/i.test(clause) ||
           /^(\S+)\s+.+?\s+and\s+\1\s+/i.test(object);
@@ -433,28 +458,94 @@ const BookIndex = (() => {
       scope:scope?.[1].toLowerCase()};
   }
 
-  function definitionSentence(sentence, alias = namingEvidence(sentence)) {
-    const text = sentence.trim();
+  const disputed = /\?|\b(?:false|incorrect(?:ly)?|wrong|untrue|disputed|misconception|mistaken(?:ly)?)\b|\bnot\s+(?:true|correct)\b/iu;
+  const exampleContext = /\b(?:in|for) (?:this|the|our|that) (?:example|problem|exercise|question)\b/iu;
+  const retraction = /^(?:this|that|the preceding|the previous)(?: (?:claim|statement|assertion|definition))? is (?:false|incorrect|wrong|untrue|not (?:true|correct))\b/iu;
+
+  function statement(text) {
+    if (disputed.test(text) || exampleContext.test(text)) return {};
+    // A PDF heading and the following sentence can share the same text run.
+    // Strip only a repeated subject, leaving the exact defining clause and offsets.
+    text = text.replace(/^([\p{L}][\p{L}\p{N} -]{1,48}?)\s+(?=(?:the term )?\1\s+(?:is|are|refers?|means)\b)/iu,'');
+    const colon = text.indexOf(':');
+    if (colon>=0 && /\b(?:question|quiz|example|exercise|suppose|assume|whether|reject|not|never)\b/iu.test(text.slice(0,colon))) return {};
+    // A colon can also introduce details inside a definition. Try the full
+    // sentence before removing an introduction, and retain the source wording.
+    const name = namingEvidence(text);
+    const definition = definitionSentence(text,name);
+    if (name || definition || colon<0) return {name,definition};
+    const clause = text.slice(colon+1).trimStart();
+    const alias = namingEvidence(clause);
+    return {name:alias,definition:definitionSentence(clause,alias)};
+  }
+
+  function definitionSentence(text, alias) {
     const scope = scopedSubject.exec(text);
     if (alias && !alias.definition || /^.+?\s+is a prerequisite for\b/iu.test(text)) return null;
-    const body = alias?.definition || (scope ? text.slice(scope[0].length) : text);
-    const term = definedSubject(body);
+    const body = alias?.definition || (scope ? text.slice(scope[0].length) : text)
+      .replace(/^the term (?=.{1,60}\s+(?:refers to|means)\s)/iu,'');
+    const term = definitionSubject(body);
     if (!term) return null;
-    const description = body.slice(body.toLowerCase().indexOf(term.toLowerCase())+term.length)
+    const description = body.slice(body.indexOf(term)+term.length)
       .replace(/^\s+(?:(?:is|are)\s+(?:defined\s+as\s+)?|refers?\s+to\s+|means\s+)/iu,'');
+    const start = scope?.[0].length || 0;
+    const match = literalPattern(term).exec(text.slice(start));
+    if (!match) return null;
     return {term:term.toLowerCase(),description,scope:scope?.[1].toLowerCase(),
-      offset:text.toLowerCase().indexOf(term.toLowerCase(),scope?.[0].length || 0)};
+      offset:start+match.index,quote:text};
   }
+
   function definedSubject(sentence) {
+    const {definition} = statement(sentence.trim());
+    return definition ? definition.quote.slice(definition.offset,definition.offset+definition.term.length) : '';
+  }
+
+  function definitionSubject(sentence) {
     const match = sentence.match(/^([\s•▪◦]*(?:(?:the|an?)\s+)?)([\p{L}][\p{L}\p{N}’' -]{0,63}?)\s+(?:is|are|refers?|means)\b/iu);
     if (!match) return '';
     const [,prefix,term] = match;
-    if (term.split(/\s+/).length > 5 || /^(?:it|this|these|they|there|which|what|we|you|here|that|those|if|when|whether|explain|suppose)\b/i.test(term)) return '';
+    if (term.split(/\s+/).length > 5 || /^(?:it|its|this|these|they|there|which|what|we|you|here|that|those|if|when|whether|because|explain|suppose|shown below)\b/i.test(term)) return '';
     if (/\band\b/iu.test(term) && /^\s+are (?:the )?(?:two|three|four|five|\d+)\b/iu.test(sentence.slice(prefix.length+term.length))) return '';
     if (/^(?:examples?|questions?|answers?)$/i.test(term)) return '';
     if (/^\s*the\s+$/i.test(prefix) && /^(?:difference|result|reason|point)$/i.test(term) &&
         /^\s+(?:is|are)\s+(?:the|an?)\s/i.test(sentence.slice(prefix.length+term.length))) return '';
-    return definitionAt(sentence,prefix.length,term.length) ? term : '';
+    const after = sentence.slice(prefix.length+term.length);
+    if (/^\s+(?:is|are) (?:an? )?(?:common |typical )?(?:example|application) of\b/iu.test(after)) return '';
+    return /^\s+(?:(?:is|are)\s+(?:defined\s+as|the|an?|one\s+(?:that|which))\s+|refers?\s+to\s+|means\s+)(?!not\b|never\b|no\b)\S/iu.test(after) ? term : '';
+  }
+
+  function explainsFeature(term, next) {
+    if (disputed.test(next) || exampleContext.test(next) || !/[.!]$/u.test(next)) return false;
+    const feature = /^(?:also )?(?:includes?|contains?|consists? of|comprises?|requires?|has|have|allows?|provides?|means? that|ensures? that)\s/iu;
+    if (/^(?:it|this|they)\s/iu.test(next)) return feature.test(next.slice(next.indexOf(' ')+1));
+    const lead = next.match(/^(?:the (?:difference|distinction) between |(?:in|for|with) )?(?:the |an? )?/iu)[0];
+    const rest = next.slice(lead.length);
+    if (!rest.toLowerCase().startsWith(term) || /[\p{L}\p{N}-]/u.test(rest[term.length] || '')) return false;
+    const after = rest.slice(term.length);
+    if (/between /iu.test(lead)) return /^ and .+ is (?:that |the )/iu.test(after);
+    return /^, /u.test(after) || feature.test(after.trimStart());
+  }
+
+  // Keep one sentence of look-ahead within this passage. Both search and the
+  // vocabulary use the same subject, offset and contiguous source quotation.
+  function* passageSentences(text) {
+    let previous;
+    for (const {segment:raw,index} of sentences.segment(text)) {
+      const segment = raw.trim(), position = index+raw.indexOf(segment);
+      const {name,definition} = statement(segment);
+      if (previous) {
+        if (retraction.test(segment)) {
+          previous.name = previous.definition = null;
+        } else if (previous.definition && !name && !definition && explainsFeature(previous.definition.term,segment)) {
+          const source = previous.definition;
+          source.quote = text.slice(source.position-source.offset,position+segment.length);
+        }
+        yield previous;
+      }
+      if (definition) definition.position = position+segment.length-definition.quote.length+definition.offset;
+      previous = {segment,position,name,definition};
+    }
+    if (previous) yield previous;
   }
 
   function usageMeaning(sentence) {
@@ -464,33 +555,31 @@ const BookIndex = (() => {
     if (!term || /^(?:this|that|it|them|these|those|both)\b/i.test(term)) return null;
     return {term,interpretation:'Here, '+term+' is used to '+match[2]+'.'};
   }
-  function definitionAt(text, position, termLength, includeLocalExplanation=false) {
+  function localExplanationAt(text, position, termLength) {
     const after = text.slice(position + termLength);
-    const definition = /^\s+(?:(?:is|are)\s+(?:defined\s+as|the|an?)\s+|refers?\s+to\s+|means\s+)(?!not\b|never\b|no\b)\S/iu.test(after);
-    const localExplanation = includeLocalExplanation && /^\s+measures\s+[^.!?;\n]+\s+and\s+(?:is|are)\s+(?:the|an?)\s+\S/iu.test(after);
-    if (!definition && !localExplanation) return false;
+    if (!/^\s+measures\s+[^.!?;\n]+\s+and\s+(?:is|are)\s+(?:the|an?)\s+\S/iu.test(after)) return false;
     // The whole term must be the subject, not the tail of "expected value" or a question.
     const before = text.slice(0,position).split(/[.!?;\n]/).at(-1);
     if (!/^[\s•▪◦]*(?:(?:the|an?)\s+)?["“']?$/iu.test(before)) return false;
     const sentence = after.match(/^[^.!?;\n]*[.!?;\n]?/)[0];
-    return !/\?|\b(?:false|incorrect|wrong|untrue|disputed)\b|\bnot\s+(?:true|correct)\b/iu.test(sentence);
+    return !disputed.test(sentence);
   }
 
   const definitionStopWords = /^(?:a|an|and|are|as|at|by|for|from|in|is|it|its|of|on|or|that|the|to|when|where|which|with)$/;
-  function definitionGroups(sources) {
-    const groups = [];
+  function compatibleDefinitions(a,b) {
+    // A subject explicitly qualified by the author outweighs coincidental
+    // wording such as "a difference between two values".
+    if (a.scope && b.scope) return a.scope===b.scope;
     const words = value => new Set((value.toLowerCase().match(/\p{L}+/gu) || [])
       .filter(word=>!definitionStopWords.test(word)));
-    function compatible(a,b) {
-      if (a.scope && b.scope && a.scope===b.scope) return true;
-      const left = words(a.description), right = words(b.description);
-      const shared = [...left].filter(word=>right.has(word)).length;
-      if (shared>=2 || shared===Math.min(left.size,right.size)) return true;
-      if (a.scope && b.scope) return false;
-      return a.groupIndex===b.groupIndex || Math.min(left.size,right.size)<3 || shared>0;
-    }
+    const left = words(a.description), right = words(b.description);
+    const shared = [...left].filter(word=>right.has(word)).length;
+    return shared>=2 || (shared>0 && (a.groupIndex===b.groupIndex || left.size===right.size && left.size===shared));
+  }
+  function definitionGroups(sources) {
+    const groups = [];
     for (const source of sources) {
-      const matching = groups.find(group=>group.every(previous=>compatible(previous,source)));
+      const matching = groups.find(group=>group.every(previous=>compatibleDefinitions(previous,source)));
       if (matching) matching.push(source);
       else groups.push([source]);
     }
@@ -650,33 +739,28 @@ const BookIndex = (() => {
       map.get(term).push(item);
     };
     for (const {section,group,groupIndex,page,record,bodyStart,end,occurrences} of passageSources(index.pages,index.groups,Infinity,index.profile)) {
-      if (referenceSection.test(group.title) || referenceSection.test(section.name)) continue;
-      if (!sections.has(section.id)) sections.set(section.id,{section,groupIndex,uses:new Map()});
+      if (!isStudyPassage({group,section})) continue;
+      if (!sections.has(section.id)) sections.set(section.id,{section,groupIndex,chapter:group.title,uses:new Map()});
       const {uses} = sections.get(section.id), text = record.text.slice(bodyStart,end);
-      const found = new Set();
-      for (const {segment,index:offset} of sentences.segment(text)) {
-        const quote = segment.trim();
-        const position = bodyStart+offset+segment.indexOf(quote);
+      for (const {segment:quote,position:offset,name,definition} of passageSentences(text)) {
+        const position = bodyStart+offset;
         const source = {id:section.id,groupIndex,page,position,quote};
-        const name = namingEvidence(quote);
         if (name) names.push({...source,...name});
-        const definition = definitionSentence(quote,name);
-        if (definition) append(definitions,definition.term,{...source,...definition,position:position+definition.offset});
-        const inference = usageMeaning(segment);
+        if (definition) append(definitions,definition.term,{...source,...definition,position:bodyStart+definition.position});
+        const inference = usageMeaning(quote);
         if (inference) append(inferences,inference.term.toLowerCase(),{...source,interpretation:inference.interpretation});
         for (const relation of relationEvidence(quote)) relationCandidates.push({...source,...relation});
       }
       for (const occurrence of occurrences) {
         const {term,position,length} = occurrence;
         if (position < bodyStart || genericQuantityUse(record,occurrence)) continue;
-        if (!found.has(term)) {
-          found.add(term);
-          append(mentions,term,{id:section.id,groupIndex,page,position});
-        }
+        // Two occurrences on one page can name different concepts. Collapse
+        // duplicate locations only once each occurrence has a sense.
+        append(mentions,term,{id:section.id,groupIndex,page,position});
         if (!uses.has(term)) uses.set(term, {page, position, explained:false});
         const use = uses.get(term);
         const definition = definitions.get(term)?.some(d=>d.id===section.id && d.page===page);
-        if (definition || definitionAt(text,position-bodyStart,length,true)) use.explained = true;
+        if (definition || localExplanationAt(text,position-bodyStart,length)) use.explained = true;
       }
     }
     return {sections,definitions,inferences,mentions,names,relationCandidates,suggestions:new Map()};
@@ -687,15 +771,31 @@ const BookIndex = (() => {
     return explanationCache.get(index);
   }
 
-  function meaning(index, term, sectionId) {
+  function covers(source, context) {
+    if (source.page!==context?.page) return false;
+    if (!Number.isInteger(context.position)) return context.quote && source.quote===context.quote;
+    const start = source.position-(source.offset || 0);
+    const other = context.position-(context.offset || 0);
+    return start<other+(context.quote?.length || 1) && other<start+source.quote.length;
+  }
+
+  function meaning(index, term, sectionId, context) {
     const glossary = vocabulary(index);
-    const entry = glossary.terms.get(term) || glossary.resolve(term,sectionId);
-    if (!entry) return {kind:'gap'};
-    const resolved = sectionId && glossary.resolve(term,sectionId);
-    const {definitions,inferences} = resolved || entry;
+    const entry = glossary.resolve(term,sectionId,context);
+    if (!entry) {
+      const choices = glossary.candidates(term);
+      if (choices.length<2) return {kind:'gap'};
+      const candidates = choices.map(item=>{
+        const source = item.definition || item.inferences[0] || item.namingSources[0];
+        const {id,page,position,quote,scope} = source;
+        return {key:item.key,term:item.term,scope:item.scope || scope,id,page,position,quote};
+      });
+      return {kind:'gap',candidates};
+    }
+    const {definitions,inferences} = entry;
     for (const [kind,sources] of [['stated',definitions],['inferred',inferences]]) {
       if (!sources?.length) continue;
-      const source = sources.find(s=>s.id===sectionId) || sources[0];
+      const source = sources.find(s=>covers(s,context)) || sources.find(s=>s.id===sectionId) || sources[0];
       return {kind,...source};
     }
     return {kind:'gap'};
@@ -703,37 +803,63 @@ const BookIndex = (() => {
 
   function vocabulary(index) {
     const evidence = evidenceFor(index);
-    if (!evidence.vocabulary) evidence.vocabulary = conceptVocabulary(evidence);
+    if (!evidence.vocabulary) evidence.vocabulary = conceptVocabulary(evidence,index.pages);
     return evidence.vocabulary;
   }
 
-  function conceptVocabulary({sections,definitions,inferences,mentions,names,relationCandidates}) {
+  function conceptVocabulary({sections,definitions,inferences,mentions,names,relationCandidates},pages) {
     const terms = new Map(), primary = new Map(), alternates = new Map(), bindings = [];
-    function entry(term,key,scope,definitions) {
-      return {term,key,scope,definitions,definition:definitions[0],inferences:[],uses:[],aliases:[],relations:[]};
+    function entry(term,definitions=[]) {
+      return {term,key:term,scope:'',definitions,definition:definitions[0],inferences:[],uses:[],aliases:[],namingSources:[],relations:[]};
     }
     for (const term of new Set([...mentions.keys(),...definitions.keys(),...inferences.keys()])) {
       const groups = definitionGroups(definitions.get(term) || []);
-      const entries = groups.length<=1 ? [entry(term,term,'',groups[0] || [])] : groups.map(sources=>{
-        const source = sources[0];
-        return entry(term,term+'@'+source.page+':'+source.position,
-          source.scope || sections.get(source.id).section.name,sources);
-      });
-      primary.set(term,entries);
+      primary.set(term,groups.length ? groups.map(group=>entry(term,group)) : [entry(term)]);
     }
-    function select(entries, sectionId) {
+    function select(entries, sectionId, context) {
       if (!entries?.length) return undefined;
+      if (entries.length===1 && !entries[0].definition?.scope) return entries[0];
+      const local = sections.get(sectionId);
+      const matching = test => entries.filter(item=>item.definitions.some(test) || item.namingSources.some(test));
+      const only = items => items.length===1 ? items[0] : undefined;
+      if (context?.page) {
+        const onPage = source=>source.page===context.page && (!sectionId || source.id===sectionId);
+        const exact = matching(source=>onPage(source) && covers(source,context));
+        if (exact.length) return only(exact);
+        const sentence = context.quote || (Number.isInteger(context.position) &&
+          pages[context.page-1]?.text.slice(0,context.position).split(/[.!?]/u).at(-1).trimStart());
+        const scope = scopedSubject.exec(sentence || '')?.[1].toLowerCase();
+        if (scope) {
+          const explicit = matching(source=>source.scope===scope);
+          if (explicit.length) return only(explicit);
+          // An explicitly different context can precede its own definition
+          // during import. A unique result so far does not resolve that use.
+          if (entries.every(item=>item.definition?.scope) && !/^(?:this|the|our|an?)\b/u.test(scope)) return undefined;
+        }
+        const nearby = matching(onPage);
+        if (nearby.length) return only(nearby);
+      }
       if (entries.length===1) return entries[0];
-      const groupIndex = sections.get(sectionId)?.groupIndex;
-      const inSection = entries.filter(item=>item.definitions.some(source=>source.id===sectionId));
-      if (inSection.length) return inSection.length===1 ? inSection[0] : undefined;
-      const inChapter = entries.filter(item=>item.definitions.some(source=>source.groupIndex===groupIndex));
-      return inChapter.length===1 ? inChapter[0] : undefined;
+      if (!local) return undefined;
+      const inSection = matching(source=>source.id===sectionId);
+      if (inSection.length) return only(inSection);
+      const heading = (' '+local.section.name+' '+local.chapter+' ').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ');
+      const scoped = matching(source=>source.scope && heading.includes(' '+source.scope+' '));
+      if (scoped.length) return only(scoped);
+      return only(matching(source=>source.groupIndex===local.groupIndex));
     }
     for (const name of names) {
-      const target = select(primary.get(name.term),name.id) || primary.get(name.term)?.find(item=>
-        item.definitions.some(source=>source.page===name.page && source.quote===name.quote));
+      const entries = primary.get(name.term);
+      if (!entries) continue;
+      // Separate scoped naming statements even when the author defines the
+      // concept only later, using its other name.
+      if (name.scope && entries.every(item=>{
+        const scope = item.definition?.scope || item.namingSources[0]?.scope;
+        return scope && scope!==name.scope;
+      })) entries.push(entry(name.term));
+      const target = entries.find(item=>!item.definition && !item.namingSources.length) || select(entries,name.id,name);
       if (!target) continue;
+      target.namingSources.push(name);
       if (!alternates.has(name.alias)) alternates.set(name.alias,new Set());
       alternates.get(name.alias).add(target);
       bindings.push({name,target});
@@ -747,52 +873,84 @@ const BookIndex = (() => {
       alternates.set(plural,new Set([target]));
       bindings.push({name:{alias:plural,aliasName:plural},target});
     }
-    function follow(item,visited = new Set()) {
-      if (visited.has(item)) return null;
+    function aliasTarget(item) {
       const parents = alternates.get(item.term);
-      if (item.scope || parents?.size!==1) return item;
-      const [parent] = parents;
-      const definedScopes = new Set(item.definitions.map(source=>source.scope).filter(Boolean));
-      if (definedScopes.size && parent.scope && !definedScopes.has(parent.scope)) return item;
-      return follow(parent,new Set([...visited,item]));
+      if (!parents) return;
+      const parent = select([...parents],item.definition?.id,item.definition);
+      if (!parent) return;
+      const scope = item.definition?.scope || item.namingSources[0]?.scope;
+      const parentScope = parent.definition?.scope || parent.namingSources[0]?.scope;
+      if (scope && parentScope && scope!==parentScope) return;
+      if (item.definition && parent.definition && (scope || parentScope || primary.get(item.term).length>1) &&
+          !compatibleDefinitions(item.definition,parent.definition)) return;
+      return parent;
     }
+    // Reciprocal "also called" statements should produce one entry, even
+    // when a later passage introduces the names in the reverse order.
     const canonical = new Map();
-    for (const entries of primary.values()) for (const item of entries) canonical.set(item,follow(item) || item);
+    for (const entries of primary.values()) for (const item of entries) {
+      const chain = new Set();
+      let target = item;
+      while (!chain.has(target) && !canonical.has(target)) {
+        chain.add(target);
+        const next = aliasTarget(target);
+        if (!next) break;
+        target = next;
+      }
+      for (const member of chain) canonical.set(member,canonical.get(target) || target);
+    }
+    const roots = new Set();
     for (const entries of primary.values()) {
       for (const item of entries) {
         const root = canonical.get(item);
-        if (root!==item) root.definitions.push(...item.definitions);
-        else if (item.definitions.length || !alternates.has(item.term) || alternates.get(item.term).size===1) terms.set(item.key,item);
+        if (root!==item) {
+          root.definitions.push(...item.definitions);
+          root.namingSources.push(...item.namingSources);
+        } else if (item.definitions.length || !alternates.has(item.term) || alternates.get(item.term).size===1) roots.add(item);
       }
     }
-    alternates.clear();
     for (const {name,target} of bindings) {
       const root = canonical.get(target);
-      if (!terms.has(root.key)) continue;
-      if (!alternates.has(name.alias)) alternates.set(name.alias,new Set());
-      alternates.get(name.alias).add(root);
       if (name.alias!==root.term && !root.aliases.includes(name.aliasName)) root.aliases.push(name.aliasName);
     }
-    function resolve(term,sectionId) {
-      if (terms.has(term) && terms.get(term).term!==term) return terms.get(term);
-      const candidates = [...new Set((primary.get(term) || []).map(item=>canonical.get(item)))].filter(item=>terms.has(item.key));
-      const aliases = alternates.get(term);
-      if (!aliases) return select(candidates,sectionId);
-      const own = select(candidates,sectionId);
-      if (own?.definitions.some(source=>source.id===sectionId) && ![...aliases].some(item=>
-        item.definitions.some(source=>source.id===sectionId))) return own;
-      return select([...aliases],sectionId) || (own?.definitions.length ? own : undefined);
+    const lookup = new Map();
+    for (const item of roots) {
+      for (const name of [item.term,...item.aliases]) {
+        const key = name.toLowerCase();
+        if (!lookup.has(key)) lookup.set(key,[]);
+        if (!lookup.get(key).includes(item)) lookup.get(key).push(item);
+      }
+    }
+    // An alias can itself name an independent concept. Its bare spelling
+    // must never double as the identifier of just one of the choices.
+    for (const item of roots) {
+      item.definitions.sort((a,b)=>a.page-b.page || a.position-b.position);
+      item.definition = item.definitions[0];
+      const source = item.definition || item.namingSources[0];
+      if (source && lookup.get(item.term).length>1) {
+        item.key = item.term+'@'+source.page+':'+source.position;
+        item.scope = source.scope || item.namingSources[0]?.scope || sections.get(source.id).section.name;
+      }
+      terms.set(item.key,item);
+    }
+    function candidates(term) {
+      if (!term) return [];
+      const name = clean(term).toLowerCase();
+      return lookup.get(name) || (terms.has(name) ? [terms.get(name)] : []);
+    }
+    function resolve(term,sectionId,context) {
+      const entries = candidates(term);
+      if (entries.length===1 && entries[0].key!==entries[0].term && entries[0].key===term) return entries[0];
+      return select(entries,sectionId,context);
     }
     for (const [term,sources] of mentions) {
-      for (const source of sources) resolve(term,source.id)?.uses.push(source);
+      for (const source of sources) resolve(term,source.id,source)?.uses.push(source);
     }
     for (const [term,sources] of inferences) {
-      for (const source of sources) resolve(term,source.id)?.inferences.push(source);
+      for (const source of sources) resolve(term,source.id,source)?.inferences.push(source);
     }
     const bySection = new Map(), byChapter = new Map();
     for (const item of terms.values()) {
-      item.definitions.sort((a,b)=>a.page-b.page || a.position-b.position);
-      item.definition = item.definitions[0];
       const places = new Map();
       for (const source of [...item.uses,...item.definitions]) {
         const key = source.id+'/'+source.page;
@@ -809,9 +967,9 @@ const BookIndex = (() => {
       }
     }
     for (const candidate of relationCandidates) {
-      const from = resolve(candidate.left,candidate.id);
+      const from = resolve(candidate.left,candidate.id,candidate);
       const qualified = candidate.qualifiedInput && candidate.right.split(/\s+(?:of|between)\s+/u)[0];
-      const to = resolve(candidate.right,candidate.id) || (qualified ? resolve(qualified,candidate.id) : null);
+      const to = resolve(qualified && !candidates(candidate.right).length ? qualified : candidate.right,candidate.id,candidate);
       if (!from || !to || from===to) continue;
       const rel = {...candidate,from:from.key,to:to.key};
       if (candidate.scope) rel.label=candidate.scope+' '+rel.label;
@@ -840,7 +998,7 @@ const BookIndex = (() => {
         score:match.sections.size/(sectionCount(uses)+sectionCount(terms.get(match.term).uses)-match.sections.size)}))
         .sort((a,b)=>b.score-a.score || Number(b.samePage)-Number(a.samePage) || a.term.localeCompare(b.term));
     }
-    return {terms,resolve,related,entriesAt:groupIndex=>byChapter.get(groupIndex) || []};
+    return {terms,resolve,candidates,related,entriesAt:groupIndex=>byChapter.get(groupIndex) || []};
   }
 
   function suggestExplanations(index, sectionId) {
@@ -851,13 +1009,13 @@ const BookIndex = (() => {
     const {section, uses} = sections.get(sectionId), candidates = [];
     for (const [term, use] of uses) {
       if (use.explained) continue;
-      const elsewhere = (resolve(term,sectionId)?.definitions || [])
+      const elsewhere = (resolve(term,sectionId,use)?.definitions || [])
         .filter(d => d.id !== section.id && d.term===term)
         .sort((a,b) => Math.abs(a.page-use.page)-Math.abs(b.page-use.page) || a.page-b.page || a.position-b.position);
       const definition = elsewhere[0];
       if (!definition) continue;
       candidates.push({term, fromPage:use.page, fromPosition:use.position,
-        toPage:definition.page, toPosition:definition.position, to:definition.id,
+        toPage:definition.page, toPosition:definition.position, to:definition.id, toQuote:definition.quote,
         reason:'This section uses “'+term+'” on PDF page '+use.page+'. PDF page '+definition.page+
           ' uses definition wording for the same term and may help explain it.'});
     }
@@ -906,6 +1064,6 @@ const BookIndex = (() => {
     }
     return {passages,goals,connections:[...(curated?.connections || []),...index.links]};
   }
-  return {version,pageRecord,makeSections,chapterSummary,chapterExcerpts,excerpt,search,definedSubject,taskTerms,completeTerms,usageMeaning,meaning,sectionAt,mapConnections,vocabulary,suggestExplanations,catalog,isReferenceLabel};
+  return {version,pageRecord,makeSections,chapterSummary,chapterExcerpts,excerpt,search,definedSubject,taskTerms,formulaTopics,completeTerms,usageMeaning,meaning,sectionAt,mapConnections,vocabulary,suggestExplanations,catalog,isReferenceLabel};
 })();
 if (typeof module !== 'undefined') module.exports = BookIndex;

@@ -10,7 +10,7 @@ On the other device, open the same PDF, choose **Reading position → Import ide
 
 ## Find formulas and exercises in the original PDF
 
-Expand a topic in **Concept map** or open a concept in **Notebook**. A **Formula references** link opens the original PDF page, with the formula location marked when Desk can locate it. Close the preview to return to the topic or notebook entry.
+Expand a topic in **Concept map** or open a concept in **Notebook**. A **Formula references** link opens the original PDF page, with the formula location marked when Desk can locate it. Close the preview to return to the topic or notebook entry. **Unverified notation** means Desk located the formula but could not confirm its symbols or grouping. Check the original before using it in a calculation. A chat export carries the same warning.
 
 Open **Exercises** in the sidebar and expand a Reading or chapter. Choose a quiz or question to go to its original page. The PDF remains available in the preview or in a separate tab while you work wherever you prefer.
 
@@ -37,6 +37,7 @@ You can also open [index.html](index.html) directly to work offline. In that mod
 - While a book is importing, **Open textbook PDF** opens the source. The chapter list shows which parts are ready, still processing, or have pages with unverified text. **Export a concept for chat** lets you search the pages checked so far and download the available evidence and coverage.
 - Expand a contents entry to see a chapter summary and choose a section to study. Desk uses PDF bookmarks or printed contents with verified destinations, then estimates boundaries from headings when needed. The recognized CFA edition has a summary of the modules in each Reading.
 - Use **Search all pages** to find a term across the book. **Explanations first** prioritizes passages with simple definition wording, then typographically emphasized occurrences. **Page order** shows the same matches in their original sequence. Each result includes a source excerpt and PDF page.
+- **Concept correlation**, the **Concept map** and **Notebook** use the same textbook passages. When a term has several meanings, use the cited alternatives to choose one. The labels **Definition**, **Inferred meaning** and **Definition unavailable** describe what the checked pages support. A matching **Prepared summary** can accompany a gap. A **Personal revision** stays separate when you refresh the book.
 - Select a section in search results to explore it while keeping your study goal and reading order. **Return to next passage** and **Finish and continue** take you back to that route. Selecting a section in the contents still changes the study goal. Progress updates from another window preserve your search cursor and sort selection.
 - From an indexed section, select an emphasized term to trace its uses. Select a shared-term connection to compare extracts from two different sections at their cited pages. These connections show vocabulary in common. A confirmed prerequisite requires additional evidence.
 - **Possible explanations** brings up to three definition-like passages from other sections into the reading view. Each suggestion pairs the current use with a possible explanation, cites both PDF pages, and explains the match. Open the explanation in a new tab while keeping your current passage and reading order. Opening a source records a visit, not a completed reading.
@@ -51,6 +52,14 @@ Open **Concept map** for any indexed textbook. Chapters group the concepts extra
 Open **Whole book → Field profile** to see the version used for the current extraction. Download a profile to edit its subject match phrases, importance and depth weights, and optional concept cues. Increase `version` when updating the same `id`, or choose a new `id` to add a field. Use **Add or update a profile** to save the JSON in this browser's archive. New imports choose from the latest versions. For an existing book, select a profile and choose **Reprocess textbook**. Saved explanations and ideas keep their source citations, including when Desk needs to retain an earlier entry to preserve an ambiguous match.
 
 For the recognized 2027 CFA Level I SchweserNotes Book 1, **Reading route** lists all 26 textbook Readings under **Study goal**. Choose a Reading, then choose a section of its main text under **Starting point**. Open **Exercises** for quizzes or **Whole book** for review and answer pages. **Guided examples** contains the two prepared routes for money-weighted return and dividend yield in valuation.
+
+### Use a reading plan alongside the PDF
+
+With the original textbook open, choose **Reading route → Import reading plan**. For CFA Book 1, select the [Portfolio Risk Measures plan](docs/examples/cfa-module-8-2-reading-plan.md). Follow the core steps or use the shorter diversification route. Each citation opens the original PDF preview. Desk keeps the imported plan for this PDF in this browser.
+
+To prepare another plan in Codex, ask it to use the [textbook-reading-plan skill](skills/textbook-reading-plan/SKILL.md) with your PDF and passage. The [reading plan format](docs/reading-plan-format.md) describes the handoff and how Desk checks citations.
+
+### Practice in the money-weighted return route
 
 On the discounting passage in the money-weighted return route, the pilot offers two original keyed questions. A missed answer shows the calculation and offers a fresh variant. Two correct applications pause repetition. A later browser session offers a fresh project question before the NPV passage, when NPV is next. A miss brings the discounting review forward and preserves earlier practice and reading progress. Practice results stay in this browser.
 
@@ -86,7 +95,10 @@ Alternatively, set `STUDY_CHROME` to an installed Chromium executable. Opening `
 | `npm test` | Reading plans, passage ownership, explanation matching, search offsets, practice phases, concurrent persistence and recovery. |
 | `npm run test:browser` | Generated textbooks: PDF extraction, Unicode search, shared-page and continued-passage navigation, source links across book switches, cache recovery, concurrent answers across restart, reading-goal preservation, keyboard continuity, reload, mobile layout and per-book progress when storage is unavailable. No private PDF is needed. |
 | `npm run test:cfa` | The recognized CFA edition: reading routes, practice and delayed review, concurrent review acknowledgements, explanation citations, and fresh checks after recovery from damaged practice records. |
-| `npm run test:all` | All of the above; requires the CFA fixture. |
+| `npm run test:all` | Runs the three suites above with the CFA fixture. |
+| `npm run test:openstax` | Set `OPENSTAX_CH16_PDF` to the [chapter 16 PDF](docs/field-profile-validation.md#electromagnetism) for definition search and the free-space equation in both field profiles. |
+| `npm run benchmark:calculation` | Checks the [Module 8.2 calculation](docs/calculation-benchmark.md) against chat exports and their cited pages in the original CFA PDF. |
+| `npm run benchmark:conflicts` | Reports controlled disagreements, affected results and reasons for withholding. Requires no book. |
 
 Set `CFA_BOOK1_PDF` to the supplied 2027 Book 1 before running the CFA checks, for example in PowerShell:
 
@@ -100,3 +112,7 @@ Browser tests use isolated temporary profiles. Static-mode tests run offline. No
 ## Engineering reference
 
 [Poteto's pstack](docs/pstack.md) is imported as project-local agent skills, with its upstream revision and license recorded. This project uses its boundary-validation, reader-load and behavior-testing principles to guide changes.
+
+### Private study packs
+
+The app does not ship authored study cards or textbook PDFs. Open the matching PDF, then use **Import private study pack** to load your JSON file in the browser. The app checks the exact PDF identity. The pack stays in that browser; without it, Desk uses information from the PDF itself. This public package runs the generic test suite. The textbook-specific fixtures and their regression checks are kept separately.

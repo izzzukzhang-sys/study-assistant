@@ -13,9 +13,17 @@ A portion of a textbook that a reading plan can assign and a learner can mark as
 **Passage boundary**  
 The point in the textbook where a passage begins or ends.
 
+**Textbook evidence**
+
+The words, notation, table entries, or figures in the learner’s edition that support a specific statement. The surrounding context can determine which meaning, units, or conditions apply.
+
+**Citation**
+
+A reference to the textbook, PDF page, and relevant passage or region where a learner can check a statement.
+
 **Import coverage**
 
-The textbook pages Desk has checked for reading help, including the pages it recovered through text recognition, the pages it could not verify, and the pages it has yet to check.
+How much of a textbook Desk has checked for readable text. Coverage distinguishes pages with selectable text, pages with recovered text, pages whose text remains unclear, and pages still to be checked.
 
 **Text recovery**
 
@@ -51,7 +59,7 @@ The learner’s collection of explanations, ideas and source references for one 
 
 **Concept importance**
 
-How much learning a concept contributes to the objectives of a reading. An objective that asks the learner to apply a concept gives a reason to prioritize it.
+The degree to which understanding or applying a concept contributes to a reading’s objectives or to the learner’s study goal. For exam preparation, evidence of exam relevance can raise a concept’s priority.
 
 **Explanation depth**
 
@@ -73,6 +81,10 @@ The area of a particular PDF page where the author prints a formula.
 
 A link from a specific study topic to a formula as printed on its original textbook page.
 
+**Unverified notation**
+
+A reading of a formula whose symbols or grouping remain uncertain. A learner may know where the formula appears and still need to check which terms fall under a fraction bar or square root.
+
 **Reusable equation**
 
 A general mathematical relationship the learner can apply in more than one calculation. The printed source can be part of a sentence or a separate display.
@@ -80,6 +92,22 @@ A general mathematical relationship the learner can apply in more than one calcu
 **Worked-example substitution**
 
 A line in a worked example that plugs that example’s values into a general equation.
+
+**Calculation input**
+
+A quantity used in a calculation, together with the context that identifies it. For example, a table value can depend on its row, column, units, and time period.
+
+**Disputed input**
+
+A value or rule with conflicting readings that the learner cannot yet resolve from the source. Only results that depend on that input need to wait for clarification.
+
+**Derived result**
+
+A value obtained by applying a rule to particular inputs. The evidence for that calculation can differ from the passage where the author reports an answer.
+
+**Reported result**
+
+The answer the author prints for a particular example or exercise, at the precision shown in the original solution. Quoting it requires a citation to that solution.
 
 **Personal revision**  
 The explanation a learner chooses to keep for a concept, including when a later extraction offers another version.
@@ -94,6 +122,10 @@ A different name the author uses for the same concept.
 **Concept sense**
 
 The specific meaning the author gives a term in a passage when the same term also names a different concept elsewhere.
+
+**Mention**
+
+An occurrence of a term in the textbook. A question, example, or index entry can mention a term without explaining it.
 
 **Key term**
 
@@ -110,15 +142,19 @@ A situation in which a passage uses a concept and the textbook explains it later
 
 **Definition**
 
-A passage in which the author says what a term means. Its citation may lead to a later chapter.
+A passage where the author states what a term means in the sense the learner is studying. The defining features can span several sentences, and the passage may appear in a later chapter.
 
 **Inferred meaning**
 
-An interpretation of a term based on how the author uses it. The reader can inspect the passage behind the inference.
+An interpretation drawn from how the author uses a term in passages that leave its meaning implicit. The learner can inspect the passages supporting that interpretation.
 
 **Definition unavailable**
 
-A term occurs in the indexed passages, but those passages give too little evidence to establish its meaning.
+The passages checked so far mention a term but give too little evidence to establish its meaning in the learner’s context. A later passage may resolve the gap.
+
+**Prepared summary**
+
+An explanation written in advance for a concept in a particular textbook edition. Its wording belongs to the summary’s author, even when it cites a textbook page.
 
 **Candidate explanation**  
 A passage elsewhere in the textbook that may explain what a term means in the passage the learner is reading.
@@ -152,7 +188,7 @@ _Avoid_: Textbook connection
 A relationship the assistant identifies between concepts and supports with passages from the book, where the author leaves the relationship implicit.
 
 **Study goal**  
-The topic a learner wants to understand or the part of a textbook they want to finish reading with a particular reading plan.
+The topic a learner wants to understand or the part of a textbook they want to finish reading with a particular reading plan. A learner can study a textbook without setting an explicit goal.
 
 **Starting point**
 
@@ -175,6 +211,18 @@ The sequence in which a particular learner encounters and revisits the book's pa
 
 **Reading plan**  
 The learner's study order together with guidance on what to learn from each passage, how closely to study it, and why it belongs at that point.
+
+**Core concept**
+
+A concept the learner needs to understand or apply to meet a stated objective or complete a reading’s central task. In exam preparation, the highest priority draws on cited objectives or identifiable practice evidence.
+
+**Supporting note**
+
+A prerequisite, qualification or secondary task the learner can revisit when it helps with the reading.
+
+**Source index**
+
+The list in a reading plan that takes the learner to the original formulas, examples, figures and exercises.
 
 **Recommended passage**  
 The passage a learner’s reading plan recommends they study or revisit next.

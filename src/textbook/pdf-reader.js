@@ -59,18 +59,22 @@ const PDFReader = (() => {
         try {
           const content=await page.getTextContent();
           if (!content.items.some(item=>item.str?.trim())) return null;
+          const viewport=page.getViewport({scale:1});
+          const formulas=FormulaExtraction.candidates(content,viewport);
           const missing=Object.keys(content.styles).filter(id=>!fonts.has(id));
+          const visual=formulas.some(formula=>formula.source==='visual');
+          const operators=missing.length || visual ? await page.getOperatorList().catch(()=>null) : null;
+          if (visual) FormulaExtraction.locateVisuals(formulas,viewport,operators,api);
           if (missing.length) {
             // Text styles expose generic families. The font objects identify bold faces.
-            await page.getOperatorList().catch(()=>{});
             for (const id of missing) {
               const font=page.commonObjs.has(id) ? page.commonObjs.get(id) : null;
               fonts.set(id, Boolean(font && (font.bold || font.black || /bold|black|demi/i.test(font.name || ''))));
             }
           }
           const bold=new Set(Object.keys(content.styles).filter(id=>fonts.get(id)));
-          const record=BookIndex.pageRecord(content.items,bold);
-          record.formulas=FormulaExtraction.candidates(content,page.getViewport({scale:1}));
+          const record=BookIndex.pageRecord(FormulaExtraction.indexItems(content,formulas),bold);
+          record.formulas=formulas;
           record.textSource='pdf';
           return record;
         } finally {

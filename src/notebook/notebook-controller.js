@@ -64,30 +64,44 @@ const NotebookController = (() => {
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
 
+  function sourceFor(book,entry) {
+    const vocabulary=BookIndex.vocabulary(book.index);
+    const term=entry.title.toLowerCase(), source=(entry.chapterEvidence || entry.evidence)[0];
+    const concept=vocabulary.terms.get(entry.conceptKey) || vocabulary.resolve(term,entry.sectionId,source);
+    // A retained note can predate a split into distinct meanings.
+    if (entry.scope && entry.scope!==concept?.scope) return {meaning:{kind:'gap'}};
+    return {concept,...ConceptCorrelation.evidence(book,concept?.key || term,entry.sectionId,source)};
+  }
+
   function readingHelp(book,entry,context,coverage,extractionRunning=false) {
     const {index}=book;
     const vocabulary=BookIndex.vocabulary(index);
-    const concept=vocabulary.terms.get(entry.conceptKey) || vocabulary.resolve?.(entry.title.toLowerCase(),entry.sectionId);
-    const evidence=entry.evidence || [];
-    const meaning=BookIndex.meaning(index,concept?.key || entry.title.toLowerCase(),entry.sectionId);
+    const {concept,meaning,preparedSummary,calculation}=sourceFor(book,entry);
     const relations=(concept?.relations || []).map(({from,to,page,quote,label,inferred})=>({
       from:vocabulary.terms.get(from)?.term || from,to:vocabulary.terms.get(to)?.term || to,
       page,quote,label,kind:inferred ? 'inferred' : 'stated'
     }));
-    const equations=FormulaExtraction.forConcept(index,entry).map(({page,box,role,layout,context})=>({page,box,role,layout,context}));
+    const equations=FormulaExtraction.forExport(index,entry);
     const chapters=index.groups.map(({title,page,end})=>({title,page,end,...ImportCoverage.range(book.coveragePages || index.pages,page,end)}));
-    return {...context,book:book.title,bookDigest:book.digest,concept:entry.title,evidence,
-      definition:meaning,equations,conceptRelationships:relations,
+    return {...context,book:book.title,bookDigest:book.digest,concept:entry.title,
+      conceptKey:concept?.key || entry.conceptKey,scope:concept?.scope || entry.scope,aliases:concept?.aliases || entry.aliases,
+      evidence:entry.evidence,definition:meaning,preparedSummary,calculation,equations,conceptRelationships:relations,
       searchCoverage:{extractionRunning,...coverage,chapters}};
   }
 
   function exportPreview(book,concept,coverage) {
     const sources=[...concept.definitions,...concept.inferences,...concept.uses];
-    const anchors=sources.map(({page,position,quote})=>({page,
-      quote:quote || BookIndex.excerpt(book.index.pages[page-1].text,concept.term,260,position)}));
-    const evidence=[...new Map(anchors.map(anchor=>[JSON.stringify([anchor.page,anchor.quote]),anchor])).values()].slice(0,8);
-    const entry={title:concept.term,aliases:concept.aliases,evidence,conceptKey:concept.key,sectionId:concept.uses[0]?.id};
-    const context={instructions:'Use the available textbook evidence and report unchecked or unverified pages when they affect the answer. This export contains the evidence available during import.'};
+    const sentences=new Intl.Segmenter(undefined,{granularity:'sentence'});
+    const evidence=[];
+    for (const {page,position,quote} of sources) {
+      // An adjacent sentence can define another sense on this very page.
+      const sentence=quote ? null : sentences.segment(book.index.pages[page-1].text).containing(position);
+      const text=quote || BookIndex.excerpt(sentence.segment,concept.term,260,position-sentence.index);
+      if (!evidence.some(anchor=>anchor.page===page && anchor.quote.includes(text))) evidence.push({page,quote:text});
+      if (evidence.length===8) break;
+    }
+    const entry={title:concept.term,aliases:concept.aliases,evidence,conceptKey:concept.key};
+    const context={instructions:'Use the available textbook evidence and report unchecked or unverified pages when they affect the answer. Check the original PDF before calculating with unverified notation. This export contains the evidence available during import.'};
     download(readingHelp(book,entry,context,coverage,true),book.title+'.chat-context.json');
   }
 
@@ -95,6 +109,7 @@ const NotebookController = (() => {
     const root = document.createElement('div');
     const disk = document.documentElement.dataset.notebookStorage === 'disk';
     const store = storage(book.digest, disk);
+    const coverage = ImportCoverage.summarize(book.index.pages);
     let doc, view, loading, disposed = false;
     let writes = Promise.resolve();
     let status = disk ? 'Saved on this computer.' : 'Saved in this browser.';
@@ -106,6 +121,10 @@ const NotebookController = (() => {
     }
     async function change(action) {
       const write = writes.then(async () => {
+        if (['idea','explanation','chatEdit'].includes(action.type)) {
+          const entry=doc.entries.find(item=>item.id===(action.id || action.document?.id));
+          if (entry) action.source=sourceFor(book,entry).meaning;
+        }
         const next = NotebookData.validate(NotebookData.apply(doc, action), book.digest);
         try { next.revision = await store.write(next); }
         catch (error) {
@@ -122,9 +141,10 @@ const NotebookController = (() => {
         case 'context':
         case 'export': {
           await writes;
+          if (disposed) return;
           const context = action.type === 'context';
           const content = context ? readingHelp(book,NotebookData.display(doc).find(entry=>entry.id===action.id),
-            NotebookData.context(doc,action.id),ImportCoverage.summarize(book.index.pages)) : doc;
+            NotebookData.context(doc,action.id),coverage) : doc;
           download(content,book.title+(context ? '.chat-context.json' : '.notebook.json'),context);
           return;
         }
@@ -142,7 +162,7 @@ const NotebookController = (() => {
       try {
         doc = await read();
         if (disposed) return;
-        if (!doc || (doc.generation || 0)<(book.index.generation || 0)) {
+        if (NotebookRefresh.needed(doc,book.index)) {
           const entries = [];
           for (const [i, group] of book.index.groups.entries()) {
             root.textContent = 'Preparing local notes · ' + group.title;
@@ -150,10 +170,10 @@ const NotebookController = (() => {
             if (disposed) return;
             entries.push(...NotebookEngine.seed(book.index, i));
           }
-          const generation=book.index.generation || 0;
-          for (let attempt=0;!doc || (doc.generation || 0)<generation;attempt++) {
-            const next=NotebookData.validate(doc ? NotebookRefresh.replace(doc,entries,generation) :
-              {...NotebookData.create(book,entries),generation},book.digest);
+          const {generation=0,version:indexVersion}=book.index;
+          for (let attempt=0;NotebookRefresh.needed(doc,book.index);attempt++) {
+            const next=NotebookData.validate(doc ? NotebookRefresh.replace(doc,entries,generation,indexVersion) :
+              {...NotebookData.create(book,entries),generation,indexVersion},book.digest);
             try {
               next.revision=await store.write(next);
               doc=next;
@@ -167,7 +187,7 @@ const NotebookController = (() => {
         if (disposed) return;
         const chapters = book.index.groups.map((group,id) => ({id,title:group.title}));
         view = NotebookView.create({root, getState:() => ({entries:NotebookData.display(doc), chapters, goal:doc.goal,
-          status}), onAction, formulaLinks,
+          status,coverage}), onAction, formulaLinks, getEvidence:entry=>sourceFor(book,entry),
           sourceLink:page => book.url + '#page=' + page});
         render();
       } catch (error) {

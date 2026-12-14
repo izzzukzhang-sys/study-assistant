@@ -7,6 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="desk-favicon.svg">
   <link rel="stylesheet" href="study.css">
   <link rel="stylesheet" href="notebook.css">
+  <script defer src="src/textbook/private-curation.js"></script>
   <script defer src="src/reading/study.js"></script>
   <script defer src="src/textbook/book-concept-map.js"></script>
   <script defer src="vendor/pdfjs/modules.js"></script>
@@ -22,6 +23,7 @@
   <script defer src="src/reading/practice.js"></script>
   <script defer src="src/reading/learning-store.js"></script>
   <script defer src="src/reading/reading-identity.js"></script>
+  <script defer src="src/reading/reading-plan.js"></script>
   <script defer src="src/notebook/notebook-engine.js"></script>
   <script defer src="src/notebook/notebook-data.js"></script>
   <script defer src="src/notebook/notebook-refresh.js"></script>
@@ -98,6 +100,12 @@
         </div>
         <p role="status" id="position-status"></p>
       </dialog>
+      <div id="reading-plan-controls" class="reading-plan-controls" hidden>
+        <button id="reading-plan-toggle" class="secondary" type="button" hidden></button>
+        <label class="secondary position-import"><span>Import private study pack</span><input type="file" id="private-study-import" accept=".json,application/json"></label><span id="private-study-status" role="status"></span>
+        <label class="secondary position-import"><span id="reading-plan-import-label">Import reading plan</span><input type="file" id="reading-plan-import" accept=".md,.markdown,text/markdown"></label>
+        <p id="reading-plan-status" role="status"></p>
+      </div>
       <section id="route-settings" class="settings" aria-label="Personalize your plan" hidden>
         <div class="setting-field"><label for="goal">Study goal</label><select id="goal" class="plan-picker"></select></div>
         <div class="setting-field"><label for="start">Starting point</label><select id="start" class="plan-picker"></select></div>
