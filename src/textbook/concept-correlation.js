@@ -7,43 +7,81 @@ const ConceptCorrelation = (() => {
     present: ['pv'], npv: ['npv'], irr: ['irr'], money: ['mwr', 'money weighted return'],
     correlation: ['correlation'], wacc: ['wacc']
   };
-  const additionalLinks = [
-    {from:'correlation',to:'covariance',label:'helps calculate',
-      reason:'Page 105 defines correlation. Page 192 calculates covariance from correlation and the two standard deviations.'},
-    {from:'covariance',to:'portfolio-risk',label:'contributes to',
-      reason:'Pages 191–192 use covariance between pairs of assets to calculate portfolio variance.'},
-    {from:'variance',to:'portfolio-risk',label:'contributes to',
-      reason:'Page 96 introduces variance. Page 191 includes individual asset variances in the calculation of portfolio risk.'},
-    {from:'correlation',to:'portfolio-risk',label:'affects',inferred:true,
-      reason:'Page 105 defines correlation. Pages 191–192 use the relationship between asset returns to calculate portfolio variance.'},
-    {from:'exchange-rate',to:'forward-premium',label:'provides the spot benchmark for',
-      reason:'Page 369 introduces exchange rate quotes. Page 386 measures a forward premium or discount relative to the spot rate.'}
-  ];
   const normalize = text => text.trim().replace(/[\s-]+/g,' ').toLowerCase();
 
-  function create(index, verifiedCFA) {
+  // Keep edition-specific guidance attached to one sense. An abbreviation used
+  // independently elsewhere in the book must not merge two vocabulary entries.
+  const preparedByIndex = new WeakMap();
+  function preparedConcepts({digest,index}) {
+    if (!PrivateCuration.forDigest(digest)?.study) return;
+    const revision = PrivateCuration.revision();
+    const cached = preparedByIndex.get(index);
+    if (cached?.revision===revision) return cached.records;
+    const glossary = BookIndex.vocabulary(index), records = new Map();
+    for (const concept of BookConceptMap.vocabulary(digest)) {
+      const term = concept.name.toLowerCase();
+      const current = glossary.resolve(term,undefined,{page:concept.page});
+      if (!current && glossary.candidates(term).length) continue;
+      const knownAliases = aliases[concept.id] || [];
+      if (current && current.term!==term && !knownAliases.includes(current.term)) continue;
+      if (current?.scope && !current.uses.some(use=>use.page===concept.page)) continue;
+      const key = current?.key || term;
+      const alternate = knownAliases.filter(alias=>glossary.candidates(alias).every(candidate=>
+        candidate.key===key || !candidate.scope && !candidate.definitions.length && !candidate.inferences.length));
+      records.set(key,{...concept,key,aliases:[...new Set([...(current?.aliases || []),...alternate])]});
+    }
+    preparedByIndex.set(index,{records,revision});
+    return records;
+  }
+
+  function evidence(book,key,sectionId,source) {
+    const {index} = book;
+    const meaning = BookIndex.meaning(index,key,sectionId,source);
+    const result = {meaning};
+    if (meaning.candidates?.length) return result;
+    const current = BookIndex.vocabulary(index).resolve(key,sectionId,source);
+    const record = preparedConcepts(book)?.get(current?.key || key);
+    if (record && meaning.kind==='gap') {
+      result.preparedSummary = {text:record.summary,origin:'From your private study pack',page:record.page};
+    }
+    // A method belongs only to the result of the calculation.
+    const method = current?.relations.find(rel=>rel.from===current.key && !rel.inferred &&
+      /^is calculated (using|from)$/.test(rel.label) && (!record?.calculation || rel.page===record.page));
+    if (method) {
+      const {page,id,position,quote} = method;
+      result.calculation = {page,id,position,quote};
+    } else if (record?.calculation) {
+      const use = current?.uses.find(item=>item.page===record.page);
+      result.calculation = {page:record.page,id:use?.id};
+    }
+    return result;
+  }
+
+  function create(book) {
+    const {index} = book;
     const vocabulary = BookIndex.vocabulary(index);
-    const entries = new Map(), canonical = new Map(), concepts = new Map();
+    const entries = new Map(), concepts = new Map();
     for (const [key,entry] of vocabulary.terms) {
-      entries.set(key,{...entry,name:entry.term,bookTerms:[key]});
+      entries.set(key,{...entry,name:entry.term});
     }
-    if (verifiedCFA) {
-      for (const concept of BookConceptMap.vocabulary()) {
-        const key = concept.name.toLowerCase();
-        const alternate = aliases[concept.id] || [];
-        const bookTerms = [...new Set([key,...alternate].map(term=>vocabulary.resolve(term)?.key).filter(Boolean))];
-        const entry = {...concept,key,aliases:alternate,bookTerms};
-        for (const term of bookTerms) {
-          canonical.set(term,key);
-          if (term !== key) entries.delete(term);
-        }
-        entries.set(key,entry);
-        concepts.set(concept.id,entry);
-      }
+    const prepared = preparedConcepts(book);
+    for (const [key,concept] of prepared || []) {
+      const entry = {...entries.get(key),...concept};
+      entries.set(key,entry);
+      concepts.set(concept.id,entry);
     }
-    const links = verifiedCFA ? [...Study.connections,...additionalLinks] : [];
+    const links = prepared ? [...Study.forBook(book.digest).connections,...PrivateCuration.forDigest(book.digest).additionalLinks].filter(link=>
+      concepts.has(link.from) && concepts.has(link.to)) : [];
     const ordered = [...entries.values()].sort((a,b)=>a.name.localeCompare(b.name));
-    return {index,vocabulary,entries,canonical,concepts,links,ordered};
+    return {index,digest:book.digest,coverage:ImportCoverage.summarize(book.coveragePages || index.pages),
+      vocabulary,entries,concepts,links,ordered};
+  }
+
+  function initialSelection(matches,query) {
+    // Exact matches sort first. Keep both senses available before the reader chooses one.
+    const text = normalize(query);
+    if (matches[1] && [matches[1].name,...matches[1].aliases].some(name=>normalize(name)===text)) return;
+    return matches[0]?.key;
   }
 
   function search(book, text) {
@@ -59,7 +97,7 @@ const ConceptCorrelation = (() => {
     }).sort((a,b)=>a.rank-b.rank).map(match=>match.entry);
   }
 
-  const nameOf = entry => entry.scope ? entry.name+' ('+entry.scope+')' : entry.name;
+  const nameOf = ({name,term,scope}) => (name || term)+(scope ? ' ('+scope+')' : '');
 
   function star(entry, state, escapeHTML) {
     return '<button type="button" class="correlation-star" data-correlation-star="'+escapeHTML(entry.key)+
@@ -73,18 +111,40 @@ const ConceptCorrelation = (() => {
       (entry.key===state.selected)+'">'+escapeHTML(nameOf(entry))+'</button>'+star(entry,state,escapeHTML)+'</li>').join('') + '</ul>';
   }
 
-  function definition(book, entry, pdfLink, escapeHTML) {
-    if (entry.summary) return '<section aria-label="Definition" class="correlation-definition"><h3>Definition</h3><p>' +
-      escapeHTML(entry.summary) + '</p>' + pdfLink(null,'PDF p. '+entry.page,'',entry.page) + '</section>';
-    return definitionEvidence(BookIndex.meaning(book.index,entry.key),pdfLink,escapeHTML);
+  function coverageText(coverage) {
+    if (!coverage.unchecked.length && !coverage.unverified.length) return ImportCoverage.describe(coverage);
+    const parts = [coverage.checked+' of '+coverage.total+' PDF pages checked.'];
+    for (const [label,pages] of [['Unchecked',coverage.unchecked],['Text unverified on',coverage.unverified],['Text recovered on',coverage.recovered]]) {
+      if (!pages.length) continue;
+      const ranges = [];
+      for (let i=0;i<pages.length;i++) {
+        const first = pages[i];
+        while (pages[i+1]===pages[i]+1) i++;
+        ranges.push(first===pages[i] ? first : first+'–'+pages[i]);
+      }
+      parts.push(label+' PDF '+(pages.length===1 ? 'page ' : 'pages ')+ranges.join(', ')+'.');
+    }
+    return parts.join(' ');
   }
 
-  function definitionEvidence(meaning,pdfLink,escapeHTML) {
+  function definitionEvidence(meaning,pdfLink,escapeHTML,{preparedSummary,calculation,coverage}={}) {
     const label = {stated:'Definition',inferred:'Inferred meaning',gap:'Definition unavailable'}[meaning.kind];
-    const description = meaning.kind==='gap' ? '<p>The indexed passages mention this term. Its meaning is still unverified.</p>' :
+    const description = meaning.kind==='gap' ? '<p>The passages checked so far do not establish a meaning in this context.</p>' :
       meaning.interpretation ? '<p>'+escapeHTML(meaning.interpretation)+'</p>' : '';
+    const alternatives = meaning.candidates?.length ? '<p>Choose a meaning to see its supporting passages.</p><ul>'+
+      meaning.candidates.map(item=>'<li><button type="button" class="text-action" data-concept-record="'+escapeHTML(item.key)+'">'+
+        escapeHTML(nameOf(item))+'</button>'+(item.quote ? '<blockquote>'+escapeHTML(item.quote)+'</blockquote>' : '')+
+        (item.page ? pdfLink(item.id,'PDF p. '+item.page,'',item.page) : '')+'</li>').join('')+'</ul>' : '';
+    const summary = meaning.kind==='gap' && preparedSummary && !alternatives ?
+      '<section aria-label="Prepared summary"><h3>Prepared summary</h3><p class="muted">'+escapeHTML(preparedSummary.origin)+
+      '</p><p>'+escapeHTML(preparedSummary.text)+'</p>'+
+      (preparedSummary.page!==calculation?.page ? pdfLink(null,'Open source · PDF p. '+preparedSummary.page,'',preparedSummary.page) : '')+'</section>' : '';
+    const method = calculation ? '<section aria-label="Calculation"><h3>Calculation</h3>'+
+      (calculation.quote ? '<blockquote>'+escapeHTML(calculation.quote)+'</blockquote>' : '')+
+      pdfLink(calculation.id,'PDF p. '+calculation.page,'',calculation.page)+'</section>' : '';
     return '<section aria-label="Definition" class="correlation-definition"><h3>'+label+'</h3>'+description+
-      (meaning.quote ? '<blockquote>'+escapeHTML(meaning.quote)+'</blockquote>'+pdfLink(meaning.id,'PDF p. '+meaning.page,'',meaning.page) : '')+'</section>';
+      (meaning.quote ? '<blockquote>'+escapeHTML(meaning.quote)+'</blockquote>'+pdfLink(meaning.id,'PDF p. '+meaning.page,'',meaning.page) : '')+
+      alternatives+(coverage ? '<p class="muted">'+escapeHTML(coverageText(coverage))+'</p>' : '')+'</section>'+summary+method;
   }
 
   function localRelationship(rel,sourceTerm,targetTerm,pdfLink,escapeHTML) {
@@ -113,10 +173,9 @@ const ConceptCorrelation = (() => {
         (link.inferred ? 'Inferred connection' : 'Textbook connection')+'</summary><p>'+escapeHTML(link.reason)+'</p><div class="refs">'+
         [from,to].map(concept=>pdfLink(null,concept.name+' · PDF p. '+concept.page,'',concept.page)).join('')+'</div></details></li>';
     });
-    const local = new Set(entry.bookTerms.flatMap(term=>book.vocabulary.terms.get(term)?.relations || []));
-    for (const rel of local) {
-      const from = book.entries.get(book.canonical.get(rel.from) || rel.from);
-      const to = book.entries.get(book.canonical.get(rel.to) || rel.to);
+    for (const rel of entry.relations || []) {
+      const from = book.entries.get(rel.from);
+      const to = book.entries.get(rel.to);
       const neighbor = from.key===entry.key ? to : from;
       if (neighbor.key===entry.key) continue;
       known.add(neighbor.key);
@@ -125,12 +184,8 @@ const ConceptCorrelation = (() => {
         '</div>'+localRelationship(rel,from.name,to.name,pdfLink,escapeHTML)+'</li>');
     }
     const linked = new Map();
-    for (const term of entry.bookTerms) {
-      for (const match of book.vocabulary.related(term)) {
-        const key=book.canonical.get(match.term) || match.term;
-        if (key===entry.key || known.has(key)) continue;
-        if ((linked.get(key)?.score || 0) < match.score) linked.set(key,match);
-      }
+    for (const match of book.vocabulary.related(entry.key)) {
+      if (!known.has(match.term)) linked.set(match.term,match);
     }
     const context = [...linked].sort((a,b)=>Number(b[1].samePage)-Number(a[1].samePage) || b[1].score-a[1].score).slice(0,state.relatedLimit).map(([key,match])=>{
       const pages = match.samePage ? [match.from] : [match.from,match.to];
@@ -153,11 +208,13 @@ const ConceptCorrelation = (() => {
     }
     if (!state.matches.length) return '<p class="correlation-empty muted" role="status">No matching concepts.</p>';
     const entry = book.entries.get(state.selected);
+    const result = evidence(book,entry?.key || state.query.trim().toLowerCase());
     return '<div class="correlation-layout"><div>'+termList(state.matches.slice(0,state.limit),state,'Vocabulary results',escapeHTML)+
       (state.matches.length>state.limit ? '<button type="button" class="text-action correlation-more" data-correlation-more>Show more terms</button>' : '')+
-      '</div><div class="correlation-detail"><div class="correlation-title"><h2 id="correlation-term" tabindex="-1">'+escapeHTML(nameOf(entry))+'</h2>'+
-      star(entry,state,escapeHTML)+'</div>'+
-      definition(book,entry,pdfLink,escapeHTML)+sources(entry,pdfLink)+relationships(book,entry,state,pdfLink,escapeHTML)+'</div></div>';
+      '</div><div class="correlation-detail"><div class="correlation-title"><h2 id="correlation-term" tabindex="-1">'+escapeHTML(entry ? nameOf(entry) : state.query)+'</h2>'+
+      (entry ? star(entry,state,escapeHTML) : '')+'</div>'+
+      definitionEvidence(result.meaning,pdfLink,escapeHTML,{...result,coverage:book.coverage})+
+      (entry ? sources(entry,pdfLink)+relationships(book,entry,state,pdfLink,escapeHTML) : '')+'</div></div>';
   }
 
   function render(book, state, pdfLink, escapeHTML) {
@@ -170,5 +227,5 @@ const ConceptCorrelation = (() => {
       content(book,state,pdfLink,escapeHTML)+'</div></section>';
   }
 
-  return {create,search,content,render,definitionEvidence,localRelationship,pageSize,relatedPageSize};
+  return {create,search,initialSelection,content,render,evidence,definitionEvidence,localRelationship,pageSize,relatedPageSize};
 })();

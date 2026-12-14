@@ -83,6 +83,11 @@ const mapTab = document.querySelector('#map-tab');
 const notebookTab = document.querySelector('#notebook-tab');
 const exercisesTab = document.querySelector('#exercises-tab');
 const notebookRoot = document.querySelector('#notebook-workspace');
+const readingPlanControls = document.querySelector('#reading-plan-controls');
+const readingPlanToggle = document.querySelector('#reading-plan-toggle');
+const readingPlanInput = document.querySelector('#reading-plan-import');
+const readingPlanStatus = document.querySelector('#reading-plan-status');
+let importedPlan = null, planImportRequest = 0;
 let notebook;
 
 function pdfLink(id, label, className = '', page = passages[id].page) {
@@ -93,12 +98,19 @@ function textbookLink(url,{page,box},label,referenceLabel=label) {
   return '<a href="'+url+'#page='+page+'" target="_blank" rel="noopener" data-source-page="'+page+'" data-source-label="'+
     escapeHTML(referenceLabel)+'"'+(box ? ' data-source-box="'+box.join(',')+'"' : '')+'>'+escapeHTML(label)+'</a>';
 }
+function loadReadingPlan() {
+  const raw = load(ReadingPlan.storageKey);
+  if (!raw) return null;
+  try { return ReadingPlan.parse(raw, conceptMapBook); }
+  catch { return null; }
+}
 function formulaLinks(book,entry) {
   const references=FormulaExtraction.forConcept(book.index,entry);
   if (!references.length) return '';
   const links=references.map((reference,i)=>{
-    const label='Open formula'+(references.length>1 ? ' '+(i+1) : '');
-    return '<li>'+textbookLink(book.url,reference,label+' · PDF p. '+reference.page,entry.title+' · '+label)+'</li>';
+    const label='Open formula'+(reference.number ? ' ('+reference.number+')' : references.length>1 ? ' '+(i+1) : '');
+    const note=reference.notation==='unverified' ? ' <span class="muted">· Unverified notation</span>' : '';
+    return '<li>'+textbookLink(book.url,reference,label+' · PDF p. '+reference.page,entry.title+' · '+label)+note+'</li>';
   });
   return '<section class="formula-references" aria-label="Formula references"><h4>Formula references</h4><ul>'+links.join('')+'</ul></section>';
 }
@@ -212,10 +224,10 @@ function passagePanel(next) {
     finish + status +
     '</div>' + (resume ? '<div class="reading-resume">' + resume + '</div>' : '') + terms + practicePanel() + '</section>';
 }
-function explanationExcerpt(page, position, term) {
-  const excerpt=BookIndex.excerpt(whole.pages[page-1].text,term,260,position);
+function explanationExcerpt(page, position, term, quote) {
+  const passage=quote || BookIndex.excerpt(whole.pages[page-1].text,term,260,position);
   const literal=term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-  return excerpt.split(new RegExp('('+literal+')','giu')).map((piece,index)=>
+  return passage.split(new RegExp('('+literal+')','giu')).map((piece,index)=>
     index%2 ? '<mark>'+escapeHTML(piece)+'</mark>' : escapeHTML(piece)).join('');
 }
 
@@ -234,7 +246,7 @@ function explanationsPanel() {
         pdfLink(selected,'Open use · PDF p. ' + fromPage,'',fromPage) + '</div>' +
         '<span class="explanation-direction" aria-hidden="true">→</span>' +
         '<div class="explanation-source explanation-destination"><h3>Suggested explanation</h3><p>' + escapeHTML(passages[to].name) +
-        '</p><blockquote>' + explanationExcerpt(toPage,toPosition,term) + '</blockquote>' +
+        '</p><blockquote>' + explanationExcerpt(toPage,toPosition,term,suggestion.toQuote) + '</blockquote>' +
         pdfLink(to,'Read explanation · PDF p. ' + toPage,'',toPage) + '</div></div></details>';
     }).join('') + '</section>';
 }
@@ -245,7 +257,7 @@ function routePanel(ids, next) {
       '</span><small>' + pageLabel(id) + '</small></button></li>').join('') + '</ol></section>';
 }
 function checklist(ids) {
-  const byPage = Object.keys(Study.passages).sort((a,b) => passages[a].page - passages[b].page);
+  const byPage = Object.keys(Study.forBook(conceptMapBook?.digest)?.passages || {}).sort((a,b) => passages[a].page - passages[b].page);
   return '<section class="panel coverage"><p class="eyebrow">Book 1 · Pilot passages</p><h2>Book checklist</h2><div class="table-scroll"><table>' +
     '<thead><tr><th>Reading</th><th>Passage</th><th>PDF</th><th>Progress</th></tr></thead><tbody>' +
     byPage.map(id => '<tr><td>' + passages[id].reading + '</td><td><button class="text-action" data-explore="' + id + '">' +
@@ -256,13 +268,13 @@ let query = '', resultLimit = 25, explanationsFirst = true;
 function searchResults() {
   const term = query.trim();
   if (!term) return '';
-  const hits = BookIndex.search(whole.pages,term,explanationsFirst);
-  const results = hits.slice(0,resultLimit).map(({page:n,rank,position}) => {
+  const hits = BookIndex.search(whole.pages,term,explanationsFirst,whole.groups);
+  const results = hits.slice(0,resultLimit).map(({page:n,rank,position,quote}) => {
     const s=BookIndex.sectionAt(whole,n,position);
     const source=s ? pdfLink(s.id,'PDF p. '+n,'',n)+' · <button class="text-action" data-explore="'+s.id+'">'+escapeHTML(s.name)+'</button>' :
       '<a target="_blank" rel="noopener" href="'+pdfURL+'#page='+n+'">PDF p. '+n+'</a>';
     return '<li><div>'+source+'</div><small>'+
-      ['Possible definition','Emphasized term','Mention'][rank]+'</small><p>'+escapeHTML(BookIndex.excerpt(whole.pages[n-1].text,term,260,position))+'</p></li>';
+      ['Possible definition','Emphasized term','Mention'][rank]+'</small><p>'+escapeHTML(quote || BookIndex.excerpt(whole.pages[n-1].text,term,260,position))+'</p></li>';
   });
   return '<p class="muted">'+hits.length+' matching '+(hits.length===1?'page':'pages')+'</p><ul class="hits">'+results.join('')+
     '</ul>'+(hits.length>resultLimit?'<button class="secondary" data-more>Show more pages</button>':'');
@@ -344,7 +356,7 @@ root.addEventListener('submit',event=>{
 });
 function searchVocabulary(query, selected) {
   const matches = ConceptCorrelation.search(correlationBook,query);
-  Object.assign(correlationState,{query,matches,selected:selected || matches[0]?.key,
+  Object.assign(correlationState,{query,matches,selected:selected || ConceptCorrelation.initialSelection(matches,query),
     limit:ConceptCorrelation.pageSize,relatedLimit:ConceptCorrelation.relatedPageSize});
   refreshVocabulary();
 }
@@ -401,10 +413,14 @@ function render({preserveSearchFocus = false} = {}) {
   bar.value = read;
   conceptTab.setAttribute('aria-current', mode === 'concepts' ? 'page' : 'false');
   correlationTab.setAttribute('aria-current',mode === 'correlation' ? 'page' : 'false');
-  mapTab.hidden = !goalId;
-  mapTab.setAttribute('aria-current', mode === 'map' ? 'page' : 'false');
+  const showingPlan = mode === 'reading-plan';
+  mapTab.setAttribute('aria-current', mode === 'map' || showingPlan ? 'page' : 'false');
   document.querySelector('#coverage-tab').setAttribute('aria-current', mode === 'coverage' ? 'page' : 'false');
   document.querySelector('#route-settings').hidden = mode !== 'map' || !goalId;
+  readingPlanControls.hidden = mode !== 'map' && !showingPlan;
+  readingPlanToggle.hidden = showingPlan ? !goalId : !importedPlan;
+  readingPlanToggle.textContent = showingPlan ? 'Back to textbook route' : 'Open reading plan';
+  document.querySelector('#reading-plan-import-label').textContent = importedPlan ? 'Replace reading plan' : 'Import reading plan';
   notebookTab.setAttribute('aria-current', mode === 'notebook' ? 'page' : 'false');
   exercisesTab.setAttribute('aria-current', mode === 'exercises' ? 'page' : 'false');
   notebookRoot.hidden = mode !== 'notebook';
@@ -417,6 +433,7 @@ function render({preserveSearchFocus = false} = {}) {
   }
   root.innerHTML = mode === 'coverage' ? wholeBook(ids) :
     mode === 'exercises' ? exercisesPanel() :
+    showingPlan ? ReadingPlan.render(importedPlan,escapeHTML,(reference,label,locator)=>textbookLink(pdfURL,reference,label,locator)) :
     mode === 'concepts' ? BookConceptMap.render(conceptMapBook,pdfLink,escapeHTML,entry=>formulaLinks(conceptMapBook,entry)) :
     mode === 'correlation' ? ConceptCorrelation.render(correlationBook,correlationState,pdfLink,escapeHTML) :
     '<div class="desk"><div class="reading-column">' + passagePanel(next) + explanationsPanel() + '</div>' +
@@ -468,7 +485,38 @@ document.querySelector('#sidebar-close').onclick = () => setSidebarOpen(false);
 document.querySelector('#sidebar-shade').onclick = () => setSidebarOpen(false);
 compactLayout.addEventListener('change', () => setSidebarOpen(false,false));
 document.addEventListener('keydown', event => { if (event.key === 'Escape') setSidebarOpen(false); });
-mapTab.onclick = () => { resume(); setSidebarOpen(false); };
+mapTab.onclick = () => {
+  if (goalId && mode !== 'reading-plan') resume();
+  else { mode = 'reading-plan'; render(); }
+  setSidebarOpen(false);
+};
+readingPlanToggle.onclick = () => {
+  mode = mode === 'reading-plan' ? 'map' : 'reading-plan';
+  render();
+  root.querySelector('#reading-plan-title, #passage-title')?.focus();
+};
+readingPlanInput.onchange = async () => {
+  const file = readingPlanInput.files[0];
+  readingPlanInput.value = '';
+  if (!file) return;
+  const book = conceptMapBook;
+  const request = ++planImportRequest;
+  const current = () => book === conceptMapBook && request === planImportRequest && importPreview.hidden;
+  try {
+    if (file.size > ReadingPlan.maxBytes) throw new Error('Choose a Markdown reading plan of 64 KB or less.');
+    const raw = await file.text();
+    if (!current()) return;
+    const plan = ReadingPlan.parse(raw, book);
+    save(ReadingPlan.storageKey,raw);
+    importedPlan = plan;
+    mode = 'reading-plan';
+    render();
+    root.querySelector('#reading-plan-title').focus();
+    readingPlanStatus.textContent = 'Reading plan imported.';
+  } catch (error) {
+    if (current()) readingPlanStatus.textContent = error.message;
+  }
+};
 conceptTab.onclick = () => {
   mode = 'concepts';
   render();
@@ -476,7 +524,7 @@ conceptTab.onclick = () => {
 };
 correlationTab.onclick = () => {
   if (!correlationBook) {
-    correlationBook=ConceptCorrelation.create(whole,verifiedCFA);
+    correlationBook=ConceptCorrelation.create(conceptMapBook);
     correlationState={query:'',starred:readCorrelationStars()};
   }
   mode = 'correlation';
@@ -629,6 +677,13 @@ root.onclick = event => {
 };
 window.addEventListener('storage', event => {
   if (whole && (event.key === null || event.key.startsWith(storagePrefix))) {
+    if (event.key === null || event.key === storagePrefix + ReadingPlan.storageKey) {
+      importedPlan = loadReadingPlan();
+      if (event.key !== null) {
+        if (mode === 'map' || mode === 'reading-plan') render();
+        return;
+      }
+    }
     const starPrefix = storagePrefix+correlationStarPrefix;
     if (event.key?.startsWith(starPrefix)) {
       if (correlationState) updateCorrelationStar(event.key.slice(starPrefix.length));
@@ -641,13 +696,13 @@ window.addEventListener('storage', event => {
     goalId = nextGoal;
     startId = nextStart;
     setMenus();
-    if (mode === 'concepts' || mode === 'correlation' || mode === 'notebook' || mode === 'exercises') render();
+    if (mode !== 'map' || !goalId) render();
     else resume();
   }
 });
 const readingIdentity = ReadingIdentity.connect({
   current: () => ({
-    page:passages[selected].page, passage:selected, goal:goalId || '', start:startId || ''
+    page:passages[selected]?.page || 1, passage:selected || '', goal:goalId || '', start:startId || ''
   }),
   readSaved: () => load('reading-position'),
   savePosition: raw => save('reading-position',raw),
@@ -688,11 +743,15 @@ function previewConcepts() {
   const search=importPreview.querySelector('#import-concept-search');
   const results=importPreview.querySelector('.import-concepts');
   const term=search.value.toLowerCase().trim();
+  const focused=results.contains(document.activeElement) ? document.activeElement.dataset.previewKey : null;
+  results.dataset.query=term;
   results.replaceChildren();
   const book=previewBook;
   if (!term || !book.checked) return;
   const empty={text:'',terms:[],headings:[],formulas:[]};
-  const index={pages:Array.from(book.pages,page=>page || empty),groups:book.groups,links:[]};
+  const index={pages:Array.from(book.pages,page=>page || empty),groups:book.groups,links:[],profile:book.profile};
+  const preview={...book,index,coveragePages:book.pages};
+  const sourceLink=(_id,label,_class,page)=>'<a href="'+book.url+'#page='+page+'" target="_blank" rel="noopener">'+escapeHTML(label)+'</a>';
   const vocabulary=BookIndex.vocabulary(index);
   const names=[...vocabulary.terms.values()].filter(concept=>[concept.term,...(concept.aliases || [])]
     .some(name=>name.toLowerCase().includes(term))).slice(0,12);
@@ -702,8 +761,14 @@ function previewConcepts() {
     button.type='button';
     button.className='secondary';
     button.textContent='Export '+concept.term+(concept.scope ? ' · '+concept.scope : '')+' for chat';
-    button.onclick=()=>NotebookController.exportPreview({...book,index,coveragePages:book.pages},concept,book.coverage);
-    results.append(button);
+    button.dataset.previewKey=concept.key;
+    button.onclick=()=>NotebookController.exportPreview(preview,concept,book.coverage);
+    const source=ConceptCorrelation.evidence(preview,concept.key);
+    const item=document.createElement('article');
+    item.innerHTML=ConceptCorrelation.definitionEvidence(source.meaning,sourceLink,escapeHTML,{...source,coverage:book.coverage});
+    item.prepend(button);
+    results.append(item);
+    if (focused===concept.key) button.focus({preventScroll:true});
   }
 }
 function showImportPreview(book) {
@@ -726,6 +791,7 @@ function showImportPreview(book) {
     return;
   }
   if (importPreview.hidden) {
+    planImportRequest++;
     openChapters.clear();
     document.querySelector('#book-name').textContent=book.title;
     document.title=book.title+' · Study Assistant';
@@ -734,6 +800,7 @@ function showImportPreview(book) {
     document.querySelector('#book-picker').classList.remove('is-empty');
     sidebarNav.hidden=true;
     document.querySelector('#route-settings').hidden=true;
+    readingPlanControls.hidden=true;
     document.querySelector('#reading-position').hidden=true;
     root.hidden=notebookRoot.hidden=true;
     setSidebarOpen(false);
@@ -743,10 +810,16 @@ function showImportPreview(book) {
       '<div class="import-concepts" aria-live="polite"></div></details><div class="import-chapters"></div>';
     importPreview.querySelector('a').href=book.url+'#page=1';
     importPreview.querySelector('form').onsubmit=event=>{event.preventDefault(); previewConcepts();};
+    importPreview.querySelector('#import-concept-search').oninput=()=>{
+      const results=importPreview.querySelector('.import-concepts');
+      results.replaceChildren();
+      delete results.dataset.query;
+    };
     importPreview.hidden=false;
   }
   previewBook=book;
   importPreview.querySelector('[role=status]').textContent=ImportCoverage.describe(book.coverage);
+  if (importPreview.querySelector('.import-concepts').dataset.query) previewConcepts();
   const chapters=importPreview.querySelector('.import-chapters');
   const focus=chapters.contains(document.activeElement) ? document.activeElement : null;
   const focusedChapter=focus?.closest('details')?.dataset.chapter;
@@ -765,6 +838,35 @@ function showImportPreview(book) {
     }
   }
 }
+function curationStorage() { try { return window.localStorage; } catch { return null; } }
+function loadStudyCatalog(book) {
+  const curated = Study.forBook(book.digest);
+  verifiedCFA = Boolean(curated);
+  ({passages,goals,connections} = BookIndex.catalog(whole,curated));
+  chapterSummaries = new Map(whole.groups.map(group => [group,BookIndex.chapterSummary(whole,group,curated?.readingSummaries)]));
+}
+document.querySelector('#private-study-import').addEventListener('change', async event => {
+  const input = event.currentTarget;
+  const file = input.files[0], book = conceptMapBook;
+  const status = document.querySelector('#private-study-status');
+  input.value = '';
+  if (!file) return;
+  try {
+    if (file.size > 512 * 1024) throw Error('Choose a smaller private study pack.');
+    const raw = await file.text();
+    if (book !== conceptMapBook) return;
+    const remembered = PrivateCuration.install(raw,book,curationStorage());
+    loadStudyCatalog(book);
+    goalId = savedGoal();
+    startId = goalId ? savedChoice(goals[goalId].starts,'start/'+goalId) : undefined;
+    selected = recommended() || goals[goalId]?.target || Object.keys(passages)[0];
+    conceptView = {};
+    correlationBook = null; correlationState = null; evidence = null;
+    setMenus();
+    render();
+    status.textContent = remembered ? 'Private study pack loaded on this browser.' : 'Private study pack loaded for this session.';
+  } catch(error) { status.textContent = error.message; }
+});
 BookSource.connect({
   input:document.querySelector('#attach'), folder:document.querySelector('#book-folder'),
   shelf:document.querySelector('#book-shelf'), shelfLabel:document.querySelector('#shelf-label'),
@@ -786,10 +888,12 @@ BookSource.connect({
     exercises=result;
     if (mode==='exercises') render();
   });
-  verifiedCFA = book.digest === BookSource.digest;
+  PrivateCuration.activate(book,curationStorage());
+  document.querySelector('#private-study-status').textContent = '';
   storagePrefix='study-assistant/v1/'+book.digest+'/';
-  ({passages,goals,connections}=BookIndex.catalog(whole,verifiedCFA ? Study : null));
-  chapterSummaries=new Map(whole.groups.map(group => [group, BookIndex.chapterSummary(whole,group,verifiedCFA ? Study.readingSummaries : null)]));
+  importedPlan=loadReadingPlan();
+  readingPlanStatus.textContent='';
+  loadStudyCatalog(book);
   goalId=savedGoal();
   startId=goalId ? savedChoice(goals[goalId].starts,'start/'+goalId) : undefined;
   selected=recommended() || goals[goalId]?.target || Object.keys(passages)[0];

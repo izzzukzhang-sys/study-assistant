@@ -18,7 +18,7 @@ const NotebookView = (() => {
   const sortEntries = (a,b) => Number(Boolean(b.pinned))-Number(Boolean(a.pinned)) || priority(b)-priority(a) || a.title.localeCompare(b.title);
   const normalize = text => String(text || '').trim().toLowerCase();
 
-  function create({root, getState, onAction, sourceLink, formulaLinks}) {
+  function create({root, getState, onAction, sourceLink, formulaLinks, getEvidence}) {
     const shell = document.createElement('section');
     shell.className = 'nb-shell';
     shell.setAttribute('aria-label','Notebook');
@@ -58,7 +58,7 @@ const NotebookView = (() => {
     function visible() {
       const find = normalize(query);
       return entries.filter(entry => (!filter || tierOf(entry) === filter || (filter === 'pinned' && entry.pinned)) &&
-        (!find || [entry.title, ...(entry.aliases || []), entry.explanation, ...(entry.ideas || [])].some(text=>normalize(text).includes(find))));
+        (!find || [entry.title, entry.scope, ...(entry.aliases || []), entry.explanation, ...(entry.ideas || [])].some(text=>normalize(text).includes(find))));
     }
     function link(page, label) {
       if (!Number.isInteger(page) || page < 1) return '';
@@ -73,9 +73,10 @@ const NotebookView = (() => {
       if (!items.length) return '<p class="nb-empty">'+(entries.length?'No matching concepts.':'This book has no concepts yet.')+'</p>';
       return '<ul class="concept-list nb-list" aria-label="Concepts">'+items.slice(0,limit).map(entry=>{
         const active = entry.id===selected;
+        const location = entry.scope || (entry.retained ? 'Earlier extraction' : state.chapters[entry.groupIndex]?.title);
         return '<li><button type="button" class="concept-list-entry" data-nb-select="'+esc(entry.id)+'" aria-pressed="'+active+'">'+
           '<span class="nb-list-title">'+(entry.pinned?'<span class="nb-pinned-marker" role="img" aria-label="Pinned" title="Pinned"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-pin"/></svg></span>':'')+esc(entry.title)+'</span>'+
-          '<small>'+esc(singular[tierOf(entry)] || 'Concept')+'</small></button></li>';
+          '<small>'+esc(singular[tierOf(entry)] || 'Concept')+(location?' · '+esc(location):'')+'</small></button></li>';
       }).join('')+'</ul>'+(items.length>limit?'<button type="button" class="text-action nb-more" data-nb-action="more">Show more concepts</button>':'');
     }
     function header() {
@@ -100,8 +101,10 @@ const NotebookView = (() => {
         '<div class="nb-count" id="nb-count">'+items.length+' '+(items.length===1?'concept':'concepts')+'</div><div id="nb-list">'+catalog(items)+'</div></aside>';
     }
     function citations(entry) {
-      return (entry.evidence || []).filter(item=>item.quote).map(item=>
-        '<blockquote>'+esc(item.quote)+'<footer>'+link(item.page)+'</footer></blockquote>').join('');
+      return entry.evidence.filter(item=>item.quote).map(item=>{
+        const original=entry.anchors?.some(anchor=>anchor.page===item.page && anchor.quote===item.quote);
+        return '<blockquote>'+esc(item.quote)+'<footer>'+(original?'Original citation · ':'')+link(item.page)+'</footer></blockquote>';
+      }).join('');
     }
     function grades(label, dimensions, values) {
       if (!Array.isArray(values) || !values.length) return '';
@@ -149,10 +152,17 @@ const NotebookView = (() => {
         (entries.length?'Select a concept from the notebook.':'Add your first concept.')+'</p></article>';
       const id = entry.id, edit = editor==='explanation', custom = entry.origin==='personal', pending = entry.tier==='pending';
       const chapter = !entry.retained && state.chapters?.find(ch=>String(ch.id)===String(entry.groupIndex));
-      const edited = entry.generatedExplanation && entry.generatedExplanation !== entry.explanation;
+      const source = getEvidence(entry);
+      const reveal = showAnswer || !entry.question || edit;
+      const definition = reveal && (!custom || source.concept) ? ConceptCorrelation.definitionEvidence(
+        source.meaning,(_,label,unused,page)=>link(page,label),esc,{...source,coverage:state.coverage}) : '';
+      const local = entry.origin==='local' && !entry.personalRevision;
+      const explanation = local ? entry.explanation.split('\n\n').filter(text=>text!==source.meaning.quote).join('\n\n') : entry.explanation;
+      const label = entry.personalRevision ? 'Personal revision' : local ? 'Chapter excerpts' : 'Explanation';
+      const formulas = formulaLinks(entry);
       const quoteHTML = citations(entry);
       return '<article class="nb-detail" aria-labelledby="nb-entry-title"><div class="nb-kicker">'+esc(singular[tierOf(entry)] || 'Concept')+
-        (chapter?' <span>·</span> '+esc(chapter.title):'')+'</div>'+
+        (chapter?' <span>·</span> '+esc(chapter.title):'')+(entry.scope?' · '+esc(entry.scope):'')+'</div>'+
         '<div class="nb-title"><h2 id="nb-entry-title" tabindex="-1">'+esc(entry.title)+'</h2>'+
         '<button type="button" class="nb-pin" data-nb-action="pin" aria-pressed="'+Boolean(entry.pinned)+'" aria-label="'+(entry.pinned?'Unpin':'Pin')+' concept"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="#desk-i-pin"/></svg></button></div>'+
         '<div class="nb-metrics"><span>'+esc(origins[entry.origin] || entry.origin)+'</span>'+
@@ -161,14 +171,15 @@ const NotebookView = (() => {
         (pending?'<p class="nb-alert">'+esc(entry.reviewReason || 'Source evidence needs review.')+'</p>':'')+
         (entry.question?'<section class="nb-recall"><h3>Recall</h3><p>'+esc(entry.question)+'</p>'+
           '<button type="button" class="text-action" data-nb-action="recall" aria-expanded="'+showAnswer+'">'+(showAnswer?'Hide explanation':'Show explanation')+'</button></section>':'')+
-        (showAnswer || !entry.question || edit?'<section class="nb-explanation"><div class="nb-subhead"><h3>Explanation</h3>'+
+        definition+
+        (reveal?'<section class="nb-explanation"><div class="nb-subhead">'+(explanation || edit?'<h3>'+label+'</h3>':'')+
           (!edit?tool('edit','Edit explanation','text-action'):'')+'</div>'+
-          (edited?'<small>Personal revision</small>':'')+
           (edit?'<form data-nb-form="explanation"><label>Your explanation<textarea rows="7" name="explanation" required>'+esc(explanationDrafts.get(id) ?? entry.explanation)+'</textarea></label>'+formButtons('Save explanation','explanation')+'</form>':
-            '<p class="nb-prose">'+esc(entry.explanation || 'Add an explanation in your own words.')+'</p>')+'</section>':'')+
-        (edited && (showAnswer || !entry.question)?details('candidate-'+id,'Extracted explanation','<p class="nb-prose">'+esc(entry.generatedExplanation)+'</p>'+tool('candidate','Edit this version','text-action')):'')+
-        (quoteHTML?details('source-'+id,'Textbook evidence',quoteHTML):'')+
-        formulaLinks(entry)+
+            (explanation?'<p class="nb-prose">'+esc(explanation)+'</p>':''))+'</section>':'')+
+        (entry.generatedExplanation && reveal?details('candidate-'+id,'Extracted explanation','<p class="nb-prose">'+esc(entry.generatedExplanation)+'</p>'+tool('candidate','Edit this version','text-action')):'')+
+        (quoteHTML?details('source-'+id,'Textbook evidence',quoteHTML+
+          (formulas ? '' : '<p class="nb-caption">No formula located in the checked passages.</p>')):'')+
+        formulas+
         related(entry)+
         (!custom && (entry.importanceGrades?.length || entry.depthGrades?.length)?details('grades-'+id,'Scoring details',
           grades('Importance',NotebookEngine.dimensions(entry.profileWeights,'importance',NotebookEngine.importanceDimensions),entry.importanceGrades)+
@@ -245,6 +256,10 @@ const NotebookView = (() => {
       if (!target) return;
       if (target.hasAttribute('data-nb-select')) return choose(target.dataset.nbSelect,false);
       if (target.hasAttribute('data-nb-jump')) return choose(target.dataset.nbJump,true);
+      if (target.hasAttribute('data-concept-record')) {
+        const match=byConcept.get(target.dataset.conceptRecord)?.find(item=>!item.retained);
+        if (match) { event.stopPropagation(); return choose(match.id,true); }
+      }
       const action=target.dataset.nbAction, entry=byId.get(selected);
       if (!action) return;
       if (['new','file','goal'].includes(action)) {

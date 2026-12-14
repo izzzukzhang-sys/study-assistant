@@ -1,18 +1,20 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { planFor, passages } = require('../src/reading/study.js');
+const { planFor } = require('../src/reading/study.js');
 const index = require('../src/textbook/book-index.js');
 
-test('the portfolio application is reached through the prerequisites this reader wants to review', () => {
-  const pages = start => planFor('portfolio', start).map(id => passages[id].page);
-  assert.deepEqual(pages('fundamentals'), [71, 431, 433, 47]);
-  assert.deepEqual(pages('discounting'), [431, 433, 47]);
-  assert.deepEqual(pages('application'), [47]);
+// Original dependency graph, independent of the optional private material.
+const routes={passages:{first:{page:3,requires:[]},middle:{page:6,requires:['first']},end:{page:9,requires:['middle']}},
+goals:{review:{target:'end',starts:{first:{known:[]},middle:{known:['first']},end:{known:['first','middle']}}}}};
+test('a route visits prerequisites before the application',()=>{
+  const pages=start=>planFor('review',start,routes).map(id=>routes.passages[id].page);
+  assert.deepEqual(pages('first'),[3,6,9]);
+  assert.deepEqual(pages('middle'),[6,9]);
+  assert.deepEqual(pages('end'),[9]);
 });
-
-test('starting at the dividend application leaves its earlier explanations available separately', () => {
-  assert.deepEqual(planFor('valuation', 'application'), ['yield']);
-  assert.deepEqual(planFor('valuation', 'fundamentals'), ['income', 'dividends', 'yield']);
+test('an extracted route starts at the selected section',()=>{
+  const book={goals:{chapter:{sections:['a','b','c'],starts:{b:{offset:1}}}}};
+  assert.deepEqual(planFor('chapter','b',book),['b','c']);
 });
 
 test('an explanation later in the book surfaces before an earlier mention, with both pages available', () => {

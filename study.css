@@ -58,6 +58,15 @@ h2 { font-size: clamp(1.55rem,3vw,2.3rem); letter-spacing: -.035em; line-height:
 h3 { font-size: 1rem; }
 .eyebrow { color: var(--muted); font-size: .75rem; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; margin-bottom: .42rem; }
 .settings { display:flex; flex-wrap:wrap; align-items:end; gap:.8rem 1.1rem; padding:.7rem 0 1rem; border-bottom:1px solid var(--line); margin-bottom:1rem; }
+.reading-plan-controls { display:flex; align-items:center; flex-wrap:wrap; gap:.55rem; margin-bottom:1rem; }
+#reading-plan-status { color:var(--muted); font-size:.87rem; }
+.reading-plan { max-width:78ch; overflow-wrap:anywhere; }
+.reading-plan > section { margin-top:1.6rem; padding-top:1rem; border-top:1px solid var(--line); }
+.reading-plan h2 { font-size:1.5rem; }
+.reading-plan p { margin:.55rem 0; }
+.reading-plan ul,.reading-plan ol { padding-inline-start:1.4rem; }
+.plan-steps > li + li { margin-top:1.15rem; }
+.plan-warning { color:#864306; }
 .setting-field { display:grid; gap:.3rem; min-width:0; max-width:100%; }
 .setting-field label { color:var(--muted); font-size:.83rem; font-weight:600; }
 select { max-width: 100%; border: 1px solid #b8c7ba; background: #fffef9; color: var(--ink); padding: .52rem 2rem .52rem .65rem; border-radius: 6px; min-height: 42px; }
@@ -230,6 +239,8 @@ th { font-size:.8rem; color:var(--muted); }
 .book-map-concept-list details > a { display:inline-block; margin:.3rem 0 .25rem; font-size:.86rem; }
 .book-map-modules li { padding:.44rem 0; border-top:1px solid var(--line); font-size:.86rem; line-height:1.4; }
 .book-map-source { margin-top:.65rem; }
+.import-concepts article { margin-block:1rem; overflow-wrap:anywhere; }
+.import-concepts .correlation-definition { margin-top:.5rem; }
 .formula-references ul { padding-inline-start:1.1rem; margin-block:.25rem .65rem; list-style:disc; }
 .formula-references li,.textbook-exercises .book-group li { padding:.2rem 0; border:0; }
 .textbook-exercises { padding:clamp(1rem,2.4vw,1.8rem); }

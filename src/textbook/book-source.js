@@ -75,7 +75,7 @@ const BookSource = {
       for (const page of index.pages) {
         if (!page || typeof page.text !== 'string' || !strings(page.terms) || !strings(page.headings) ||
             !Array.isArray(page.formulas) || !page.formulas.every(region=>FormulaExtraction.valid(version===4 || version===6 ?
-              {layout:'display',role:'unverified',context:'',...region} : region))) return false;
+              {layout:'display',role:'unverified',context:'',...region} : region,version < BookIndex.version))) return false;
       }
       if (index.readable !== index.pages.filter(page => page.text.length > 0).length) return false;
       const range = (start,end,first,last) => Number.isInteger(start) && Number.isInteger(end) && start>=first && end>=start && end<=last;
@@ -156,7 +156,7 @@ const BookSource = {
       let previous=usableIndex(current,BookIndex.version) ? current : null;
       if (!previous) {
         // Version 5 could contain IDs and a profile from user-initiated reprocessing.
-        for (const version of [5,6,4]) {
+        for (const version of [7,5,6,4]) {
           const saved=await read('book-index/'+version+'/'+digest);
           if (usableIndex(saved,version)) {
             previous=saved;
@@ -174,7 +174,7 @@ const BookSource = {
       if (extracting) {
         report('Opening the PDF…');
         index=await PDFReader.indexPDF(bytes || new Uint8Array(await file.arrayBuffer()),report,
-          preview && (partial=>preview({...bookInfo(),...partial})));
+          preview && (partial=>preview({...bookInfo(),...partial,profile:profile || previous?.profile})));
         index.profile=profile || (previous ? previous.profile : FieldProfiles.choose(titleOf(file),index));
         preservePassageIDs(index,previous);
         if (profile) index.generation=(previous?.generation || 0)+1;

@@ -205,7 +205,7 @@ const NotebookEngine = (() => {
 
   const objective = /(?:learning (?:objectives?|outcomes?)|you (?:should|will) be able to|(?:^|\b)LOS\s*\d|学习目标|学习成果|本[章节]目标)/iu;
   const goalAction = /\b(?:explain|describe|identify|calculate|compare|distinguish|interpret|apply|understand|evaluate|use|define|demonstrate)\b|(?:掌握|理解|计算|说明|辨别|应用|解释|比较)/iu;
-  const definition = /(?:\b(?:is|are) (?:an? |the |defined as)|\b(?:refers? to|means|describes|measures|denotes)\b|是指|指的是|定义为|表示)/iu;
+  const chineseDefinition = /^[“「]?([\p{Script=Han}]{2,16})[”」]?(?:是指|指的是|定义为)/u;
   const application = /\b(?:example|exercise|calculate|calculated|comput(?:e|ed)|determine|application|case study|using|solve|apply|applied)\b|例题|例如|计算|应用|案例/iu;
   const contrast = /\b(?:whereas|unlike|differs? from|distinguish|in contrast|instead of)\b|区别|不同于|区分/iu;
   const condition = /\b(?:only if|provided that|unless|except when|assuming|if and only if)\b|只有|当且仅当|除非|前提是/iu;
@@ -260,7 +260,9 @@ const NotebookEngine = (() => {
     };
     for (const section of group.sections) add(shortTitle(section.name));
     for (let page = group.page; page <= group.end; page++) {
-      for (const term of index.pages[page-1].terms) if (eligible(term)) emphasized.set(key(term),term);
+      const record = index.pages[page-1];
+      for (const term of record.terms) if (eligible(term)) emphasized.set(key(term),term);
+      for (const term of bookIndex.formulaTopics(record)) add(term);
     }
     for (const source of records) {
       const english = bookIndex.definedSubject(source.quote);
@@ -272,7 +274,7 @@ const NotebookEngine = (() => {
         const named=source.quote.match(/^(?:the )?([\p{L}][\p{L} -]{1,44}?) (?:denotes?|is denoted by)\b/iu)?.[1];
         if (named) add(named);
       }
-      const chinese = source.quote.match(/^[“「]?([\p{Script=Han}]{2,16})[”」]?(?:是指|指的是|定义为)/u);
+      const chinese = source.quote.match(chineseDefinition);
       if (chinese) add(chinese[1]);
     }
     return new Map(bookIndex.completeTerms(emphasized.keys(), names.keys()).map(term=>[term,names.get(term) || emphasized.get(term)]));
@@ -315,8 +317,8 @@ const NotebookEngine = (() => {
     }
     const names = extractedNames(index, group, records);
     const glossary = bookIndex.vocabulary(index);
-    for (const {term,aliases} of glossary.entriesAt(groupIndex)) {
-      if (!aliases.length && !index.profile?.concepts?.includes(term)) continue;
+    for (const {term,aliases,definitions} of glossary.entriesAt(groupIndex)) {
+      if (!aliases.length && !definitions.some(source=>source.groupIndex===groupIndex) && !index.profile?.concepts?.includes(term)) continue;
       for (const name of [term,...aliases]) if (!names.has(key(name))) names.set(key(name),name);
     }
     const uses = matchSources(names, records);
@@ -330,7 +332,7 @@ const NotebookEngine = (() => {
           sourceSections.set(source,sectionId);
         }
         const sectionId = sourceSections.get(source);
-        const resolved = glossary.resolve(term,sectionId);
+        const resolved = glossary.resolve(term,sectionId,source);
         const identity = resolved?.key || term;
         if (!byConcept.has(identity)) byConcept.set(identity,{concept:resolved,term:resolved?.term || term,matches:new Set()});
         byConcept.get(identity).matches.add(source);
@@ -339,15 +341,20 @@ const NotebookEngine = (() => {
     const titles = new Set(group.sections.map(section => key(shortTitle(section.name))).filter(eligible));
     const chapterTitle = key(shortTitle(group.title));
     if (eligible(chapterTitle)) titles.add(chapterTitle);
-    const inferredGoal = records.some(source => definition.test(source.quote) && [...titles].some(name => key(source.quote).includes(name)));
+    // A sentence can mention several concepts while defining only one of them.
+    // Use the same subject, sense and complete source span as the book index.
+    for (const item of byConcept.values()) {
+      item.definition = item.concept?.definitions.find(source=>source.groupIndex===groupIndex && !objective.test(source.quote))
+        || [...item.matches].find(source=>source.quote.match(chineseDefinition)?.[1]===item.term);
+    }
+    const inferredGoal = [...byConcept.values()].some(item=>item.definition && titles.has(item.term));
     const goalAvailable = goals.size > 0 || inferredGoal;
     const entries = [];
-    for (const {term,concept,matches:sources} of byConcept.values()) {
+    for (const {term,concept,matches:sources,definition:defining} of byConcept.values()) {
       const matches = [...sources].sort((a,b)=>a.page-b.page || a.position-b.position);
       const find = predicate => matches.find(source => predicate(source.quote, source));
       const field = signal => find(text=>!objective.test(text) && fieldProfiles.evidence(index.profile,signal,text));
       const goal = find((text, source) => goals.has(source));
-      const defining = find(text => definition.test(text) && !objective.test(text));
       const numeric=field('calculation'), assumptions=field('assumptions'), derivation=field('derivation'), notation=field('notation');
       const applied = find(text => application.test(text) && !objective.test(text)) || numeric;
       const rule = find(text => condition.test(text)) || assumptions, compared = find(text => contrast.test(text));
@@ -372,14 +379,17 @@ const NotebookEngine = (() => {
         grade(0, 'No sourced prerequisite gap identified.'),
         reasonGrade(2, form===notation ? 'The passage explains notation or the quantities it represents.' : 'The passage refers to a formula or diagram.', form)
       ];
-      const evidence = [...new Set([main,numeric,assumptions,derivation,notation,rule,compared,applied,steps,infer,form,goal].filter(Boolean))]
-        .map(({page,quote}) => ({page,quote}));
+      const evidence = [];
+      for (const source of [main,numeric,assumptions,derivation,notation,rule,compared,applied,steps,infer,form,goal]) {
+        if (!source || evidence.some(item=>item.page===source.page && item.quote.includes(source.quote))) continue;
+        evidence.push({page:source.page,quote:source.quote});
+      }
       const title = names.get(term) || term;
       const section = group.sections.find(s => s.page <= main.page && s.end >= main.page);
       const sectionId = group.sections.filter(s => s.page <= main.page && s.end >= main.page).length === 1 ?
         section.id : bookIndex.sectionAt(index,main.page,main.position)?.id || null;
       const identity = concept?.scope ? title+'@'+concept.key.slice(concept.key.lastIndexOf('@')+1) : title;
-      entries.push({id:idFor(groupIndex, identity), title, aliases:concept?.aliases || [], conceptKey:concept?.key,
+      entries.push({id:idFor(groupIndex, identity), title, aliases:concept?.aliases || [], conceptKey:concept?.key, scope:concept?.scope,
         groupIndex, sectionId, origin:'local', kind:'concept',
         goalAvailable, explicitGoal:Boolean(goal && (defining || applied || substantive)), evidence, importanceGrades, depthGrades,
         explanation:main.quote, question:'How would you explain ' + title + ' using this chapter?', relations:[], reviewReason:''});
