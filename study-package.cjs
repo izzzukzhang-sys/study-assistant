@@ -6,7 +6,7 @@ const {createHash} = require('node:crypto');
 const {openPDF} = require('./src/reading/package-pdf.cjs');
 const StudyPackage = require('./src/reading/study-package.js');
 
-const usage = 'node study-package.cjs score REFERENCE.json CHECKS.json SCORE.json | decide SCORE.json DECISION.json RESULT.json | check FOLDER PDF';
+const usage = 'node study-package.cjs score REFERENCE.json CHECKS.json SCORE.json | decide SCORE.json DECISION.json RESULT.json | check FOLDER PDF | freeze REFERENCE FROZEN | inspect DRAFT PDF | prepare DRAFT PDF OUTPUT [PREVIOUS] | export FOLDER PDF OUTPUT';
 
 class PreparationError extends Error {}
 function requireInput(ok, message) {
@@ -47,7 +47,7 @@ function score(reference, checks) {
   const uncertain = [], unsupported = [];
   requireInput(uniqueIds(checks), 'Use one distinct check per candidate.');
   for (const check of checks) {
-    requireInput(['definition', 'formula', 'mention', 'substitution', 'exercise'].includes(check.kind),
+    requireInput(['definition', 'formula', 'mention', 'substitution', 'exercise', 'visual', 'inferred', 'unavailable', 'prerequisite', 'connection', 'step'].includes(check.kind),
       'Unknown candidate kind.');
     if (passed(check)) {
       requireInput(!('recheck' in check), 'Only a failed item can be rechecked.');
@@ -164,6 +164,20 @@ async function check(folder, pdfFile) {
 async function run(args) {
   const [command, first, second, output] = args;
   if (!command || command === 'help') return usage;
+  if ((command==='check' && args.length===3 && await fs.stat(path.join(first,'manifest.json')).catch(()=>false)) ||
+      (command==='inspect' && args.length===3) || (command==='prepare' && [4,5].includes(args.length)) || (command==='export' && args.length===4)) {
+    try {
+      return await require('./src/reading/markdown-delivery.cjs').run(command,first,second,output,args[4]);
+    } catch(error) {
+      if (error.code || error instanceof SyntaxError || error instanceof TypeError) throw error;
+      throw new PreparationError(error.message);
+    }
+  }
+  if (command==='freeze' && args.length===3) {
+    const reference=require('./src/reading/markdown-review.cjs').freeze(await json(first));
+    await fs.writeFile(second,JSON.stringify(reference,null,2)+'\n',{flag:'wx',mode:0o600});
+    return 'Frozen source inventory.';
+  }
   if (command === 'check' && args.length === 3) return check(first, second);
   requireInput(['score', 'decide'].includes(command) && args.length === 4, usage);
   const prepare = command === 'score' ? score : decide;
@@ -171,6 +185,8 @@ async function run(args) {
   await fs.writeFile(output, JSON.stringify(data, null, 2) + '\n', {flag:'wx', mode:0o600});
   return command === 'score' ? StudyPackage.score(data) : 'Research ' + data.report.research.decision + '.';
 }
+
+module.exports = {score, decide};
 
 if (require.main === module) run(process.argv.slice(2)).then(console.log).catch(error => {
   if (error instanceof PreparationError) console.error(error.message);

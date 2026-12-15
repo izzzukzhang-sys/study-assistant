@@ -8,21 +8,25 @@ const PackageReader = (() => {
       if (entries.has(path)) throw new Error('Choose one package folder with unique filenames.');
       entries.set(path,file);
     }
-    return async path => {
+    async function bytes(path) {
       const file = entries.get(path);
-      if (!file) throw new Error('Missing ' + path + '. Choose the folder containing book.json.');
+      if (!file) throw new Error('Missing ' + path + '. Choose the folder containing manifest.json or book.json.');
       if (file.size > 2 * 1024 * 1024) throw new Error(path + ' exceeds the 2 MB file limit.');
-      const bytes = await file.arrayBuffer();
+      return new Uint8Array(await file.arrayBuffer());
+    }
+    async function read(path) {
+      const content = await bytes(path);
       try {
-        return new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+        return new TextDecoder('utf-8',{fatal:true}).decode(content);
       } catch {
         throw new Error('Cannot read ' + path + '. Save it as valid UTF-8.');
       }
-    };
+    }
+    return {read,bytes,files:[...entries.keys()]};
   }
 
   async function prepare(files, pdf, pdfLink) {
-    const read = folderReader(files);
+    const folder = folderReader(files);
     const digest = await PDFReader.fingerprint(await pdf.arrayBuffer());
     const {url, retain, release} = pdfLink(pdf,digest);
     let doc;
@@ -32,15 +36,16 @@ const PackageReader = (() => {
     }
     try {
       doc = await PDFReader.openPreview(url);
-      const desk = await StudyPackage.open({
-        read, digest, pages:doc.numPages,
+      const format = folder.files.includes('manifest.json') ? StudyMarkdown : StudyPackage;
+      const desk = await format.open({
+        ...folder, digest, pages:doc.numPages,
         async getText(page) {
           const content = await (await doc.getPage(page)).getTextContent();
           return content.items.map(item => item.str).join(' ');
         }
       });
       const readingById = new Map(desk.readings.map(entry => [entry.id,entry]));
-      return {...desk, readingById, digest, doc, url, retain, dispose};
+      return {...desk, readingById, digest, doc, url, retain, dispose, drafts:desk.navigation && new Map()};
     } catch (error) {
       dispose();
       if (!doc) throw new Error('Choose an unlocked, readable PDF.');
@@ -60,12 +65,30 @@ const PackageReader = (() => {
 
     function cancelSelection() {
       generation++;
-      workspace.querySelector('#package-outline')?.removeAttribute('aria-busy');
+      workspace.querySelector('[aria-busy]')?.removeAttribute('aria-busy');
     }
 
     function overview(entry) {
       return '<p class="muted">' + (entry.provisional ? '<strong>Provisional</strong> · ' : '') +
         html(entry.overview) + '</p>';
+    }
+
+    async function selectReading(container, source, id, history) {
+      const message = active === source ? workspace.querySelector('#package-reading-status') : status;
+      const request = ++generation;
+      message.textContent = '';
+      container.setAttribute('aria-busy','true');
+      try {
+        const reading = await source.loadReading(id);
+        if (request === generation) return display(source,reading,history);
+      } catch (error) {
+        if (request === generation) {
+          message.textContent = error.message;
+          message.scrollIntoView({block:'nearest'});
+        }
+      } finally {
+        if (request === generation) container.removeAttribute('aria-busy');
+      }
     }
 
     function outline(container, source, current) {
@@ -75,40 +98,17 @@ const PackageReader = (() => {
         '<ol>' + chapter.readings.map(entry => '<li><button data-reading="' + html(entry.id) + '"' +
           (entry.id === current ? ' aria-current="step"' : '') + '>' + html(entry.title) + '</button>' +
           overview(entry) + '</li>').join('') + '</ol></section>').join('');
-      container.onclick = async event => {
+      container.onclick = event => {
         const button = event.target.closest('button[data-reading]');
         if (!button) return;
         const id = button.dataset.reading;
-        const message = current ? workspace.querySelector('#package-reading-status') : status;
-        const request = ++generation;
-        message.textContent = '';
-        if (id === current) {
-          container.removeAttribute('aria-busy');
-          return;
-        }
-        container.setAttribute('aria-busy','true');
-        try {
-          const reading = await source.loadReading(id);
-          if (request === generation) display(source,reading);
-        } catch (error) {
-          if (request === generation) {
-            message.textContent = error.message;
-            message.scrollIntoView({block:'nearest'});
-          }
-        } finally {
-          if (request === generation) container.removeAttribute('aria-busy');
-        }
+        if (id === current) return cancelSelection();
+        return selectReading(container,source,id);
       };
     }
 
-    function readingHTML(source, reading, evidence) {
+    function readingHTML(source, reading, link) {
       const entry = source.readingById.get(reading.id);
-      function link(id, label, itemId) {
-        const ref = evidence.get(id);
-        const target = itemId ? ' data-item="' + html(itemId) + '"' : '';
-        return '<a data-evidence="' + html(id) + '"' + target + ' target="_blank" rel="noopener" href="' +
-          source.url + '#page=' + ref.page + '">' + html(label || ref.label) + ' · PDF p. ' + ref.page + '</a>';
-      }
       const kinds = {definition:'Definition',mention:'Mention',formula:'Formula',substitution:'Worked substitution',exercise:'Exercise'};
       function itemHTML(item) {
         return '<div class="package-item"><p class="eyebrow">' + kinds[item.kind] + '</p><h3>' +
@@ -118,8 +118,9 @@ const PackageReader = (() => {
           (item.explanation ? '<p><strong>AI explanation</strong> · ' + html(item.explanation) + '</p>' : '') + '</div>';
       }
       return '<h1 tabindex="-1">' + html(entry.title) + '</h1>' + overview(entry) +
-        reading.sections.map(section => '<section>' + (section.title === entry.title ? '' : '<h2>' + html(section.title) + '</h2>') +
-          section.items.map(itemHTML).join('') + '</section>').join('') +
+        (source.navigation ? MarkdownReader.content(source,reading,link,html) :
+          reading.sections.map(section => '<section>' + (section.title === entry.title ? '' : '<h2>' + html(section.title) + '</h2>') +
+            section.items.map(itemHTML).join('') + '</section>').join('')) +
         reading.selfChecks.map(check => '<section class="package-check"><h3>Self-check</h3><p>' + html(check.question) +
           '</p><div class="actions"><button class="secondary" aria-expanded="false">Reveal answer</button>' +
           link(check.evidenceId,'Check the source') + '</div><p hidden>' + html(check.answer) + '</p></section>').join('') +
@@ -135,12 +136,12 @@ const PackageReader = (() => {
       const {coverage, misses, unsupported, uncertain, gaps, research} = report;
       const supplemented = new Set(reading.supplements.map(ref => ref.gapId));
       function gapLabel(gap) {
-        if (!gap.critical) return gap.description;
+        if (!gap.critical) return gap.description + (gap.outcome ? ' · ' + gap.outcome : '');
         if (supplemented.has(gap.id)) return gap.description + ' · Web supplement';
-        if (gap.readingId !== reading.id && research.decision === 'supplemented') {
+        if (gap.readingId !== reading.id && (gap.outcome || research.decision) === 'supplemented') {
           return gap.description + ' · See ' + readingById.get(gap.readingId).title;
         }
-        return gap.description + ' · Unresolved';
+        return gap.description + ' · Unresolved' + (gap.outcome && gap.outcome !== 'unresolved' ? ' (' + gap.outcome + ')' : '');
       }
       const list = (title, items) => items.length ? '<h3>' + title + '</h3><ul>' +
         items.map(item => '<li>' + html(item) + '</li>').join('') + '</ul>' : '';
@@ -150,15 +151,23 @@ const PackageReader = (() => {
         list('Unsupported',unsupported) + list('Uncertain',uncertain) +
         list('Learning gaps', gaps.map(gapLabel)) +
         '<h3>Research · ' + html(research.decision) + '</h3><p>' +
-        (research.recommended ? 'Recommended. ' : 'No research recommended. ') + html(research.reason) + '</p>';
+        (research.recommended ? 'Recommended. ' : 'No research recommended. ') + html(research.reason) + '</p>' +
+        list('Review details',Object.entries(report.metrics || {}).map(([name,value]) => name + ' · ' + value));
     }
 
-    function display(source, reading) {
+    function display(source, reading, history = []) {
       const evidence = new Map(reading.evidence.map(locator => [locator.id,locator]));
+      function link(id, label, itemId) {
+        const ref = evidence.get(id);
+        if (!ref) return '';
+        const target = itemId ? ' data-item="' + html(itemId) + '"' : '';
+        return '<a data-evidence="' + html(id) + '"' + target + ' target="_blank" rel="noopener" href="' +
+          source.url + '#page=' + ref.page + '">' + html(label || ref.label) + ' · PDF p. ' + ref.page + '</a>';
+      }
       const next = document.createElement('div');
       next.className = 'desk';
       next.innerHTML = '<div class="reading-column"><article class="panel reading" id="package-reading">' +
-        readingHTML(source,reading,evidence) + '</article><section id="package-records" class="panel reading"></section></div>' +
+        readingHTML(source,reading,link) + '</article><section id="package-records" class="panel reading"></section></div>' +
         '<aside class="route-column"><p id="package-reading-status" class="plan-warning" role="status"></p>' +
         '<section class="panel route package-report">' + reportHTML(source,reading) + '</section></aside>';
       if (source.chapters.length) {
@@ -175,11 +184,18 @@ const PackageReader = (() => {
       }
       const personal = PackageRecords.create({
         digest:source.digest, revision:source.book.revision, reading,
+        edition:source.navigation && source.book.id, navigation:source.navigation, drafts:source.drafts,
         outline:source.readingById, evidence, openSource:preview
       });
-      personal.render(next.querySelector('#package-records'));
-      next.querySelector('#package-reading').onclick = async event => {
-        const button = event.target.closest('button');
+      const article = next.querySelector('#package-reading');
+      if (source.navigation) MarkdownReader.connect(next,source,reading,history,(id,trail) => {
+        if (id !== reading.id) return selectReading(next.querySelector('#package-outline'),source,id,trail);
+        cancelSelection();
+        return next;
+      },html,link);
+      personal.render(next.querySelector('#package-records'),article);
+      next.onclick = async event => {
+        const button = event.target.closest('.package-check button');
         if (button) {
           const answer = button.parentElement.nextElementSibling;
           answer.hidden = !answer.hidden;
@@ -204,6 +220,7 @@ const PackageReader = (() => {
       showPackage(source.book.title);
       next.querySelector('h1').focus({preventScroll:true});
       window.scrollTo(0,0);
+      return next;
     }
 
     function syncPicker() {

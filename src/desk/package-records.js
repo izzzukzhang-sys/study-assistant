@@ -17,6 +17,7 @@ const PackageRecords = (() => {
 
   function matches(record, target, revision) {
     const old = record.locator, next = target.locator;
+    if (record.kind === 'attempt' && (!target.question || target.question !== record.question)) return false;
     if (record.itemId !== target.itemId || old.page !== next.page ||
         old.match !== next.match || JSON.stringify(old.box) !== JSON.stringify(next.box)) return false;
     if (old.box || (old.match && !next.ambiguous)) return true;
@@ -29,17 +30,21 @@ const PackageRecords = (() => {
     if (!(itemId === null || typeof itemId === 'string') || typeof title !== 'string' ||
         !Number.isSafeInteger(revision) || revision < 1 ||
         !Number.isInteger(locator?.page) || locator.page < 1 || typeof locator.label !== 'string' ||
-        typeof locator.id !== 'string' || (kind === 'note' ? typeof text !== 'string' : !['Visited','Read'].includes(kind))) {
+        typeof locator.id !== 'string' || (['note','attempt'].includes(kind) ? typeof text !== 'string' : !['Visited','Read','star'].includes(kind))) {
       throw new Error('Invalid personal record.');
     }
     return record;
   }
 
-  function create({digest, revision, reading, outline, evidence, openSource}) {
-    const prefix = 'study-desk/package/v1/' + digest + '/';
+  function create({digest, edition, navigation, drafts, revision, reading, outline, evidence, openSource}) {
+    const prefix = edition ? 'study-desk/markdown/v1/' + digest + '/' + edition + '/' : 'study-desk/package/v1/' + digest + '/';
     const scope = prefix + reading.id + '/';
+    const locations = new Map(navigation?.items.map(item => [item.id,item.readingId]));
     const items = reading.sections.flatMap(section => section.items.map(item => ({
-      itemId:item.id, title:item.title, locator:evidence.get(item.evidenceId)
+      itemId:item.id, title:item.title, locator:evidence.get(item.evidenceId),
+      question:edition && item.type === 'exercise' ? JSON.stringify([item.origin,item.fields.Set,item.fields.Number,
+        item.fields.Question,item.fields['Essential choices'],item.fields.Figure,
+        ...(item.fields['Optional choices'] ? [item.fields['Optional choices']] : [])]) : undefined
     })));
     const references = reading.evidence.map(locator => ({itemId:null, title:locator.label, locator}));
     const cited = new Set(items.map(item => item.locator.id));
@@ -49,13 +54,17 @@ const PackageRecords = (() => {
     const notes = element('div');
     const review = element('section',null,'package-review');
     const message = element('p');
+    const stars = new Map();
+    const attempts = new Map();
+    const inputs = new Map();
     message.setAttribute('role','status');
     let disposed = false, current;
 
     function save(target, kind, text, key = scope + crypto.randomUUID()) {
       const {itemId,title,locator} = target;
+      const question = kind === 'attempt' ? target.question : undefined;
       try {
-        localStorage.setItem(key,JSON.stringify({itemId,title,locator,revision,kind,text}));
+        localStorage.setItem(key,JSON.stringify({itemId,title,locator,revision,kind,text,question}));
       } catch {
         message.textContent = 'Browser storage unavailable. Your change could not be saved.';
         return false;
@@ -79,27 +88,33 @@ const PackageRecords = (() => {
         if (await openSource(locator) && target) visit(target.locator.id,target.itemId);
       });
       const context = target ? target.title : title + ' · ' + readingId + ' · Revision ' + record.revision;
-      row.append(element('strong',context),element('p',kind === 'note' ? text : kind),citation);
+      const label = kind === 'attempt' ? 'Your attempt · ' + text : kind === 'star' ? 'Starred' : kind === 'note' ? text : kind;
+      row.append(element('strong',context),element('p',label),citation);
       (target ? notes : review).append(row);
     }
 
     function restore(key) {
       const readingId = key.slice(prefix.length).split('/')[0];
-      if (readingId !== reading.id && outline.has(readingId)) return;
       const raw = localStorage.getItem(key);
       if (!raw) return;
       const record = parse(raw);
+      const owner = locations.get(record.itemId) || readingId;
+      if (owner !== reading.id && outline.has(owner)) return;
       const available = record.itemId === null ? references : items;
-      const candidates = readingId === reading.id ? available.filter(target => matches(record,target,revision)) : [];
+      const candidates = owner === reading.id ? available.filter(target => matches(record,target,revision)) : [];
       const target = candidates.length === 1 ? candidates[0]
         : record.revision === revision && candidates.find(ref => ref.locator.id === record.locator.id);
       if (!target || record.kind === 'note') showRecord(record,target,readingId);
+      else if (record.kind === 'star') stars.get(target.itemId)?.keys.push(key);
+      else if (record.kind === 'attempt') attempts.get(target.itemId)?.append(element('p','Your attempt · ' + record.text));
       else if (!current || record.kind === 'Read') current = {key,record};
     }
 
     function refresh() {
       if (disposed) return;
       current = null;
+      for (const star of stars.values()) star.keys = [];
+      for (const list of attempts.values()) list.replaceChildren();
       notes.replaceChildren();
       review.replaceChildren(element('h3','Earlier records for review'));
       try {
@@ -112,6 +127,10 @@ const PackageRecords = (() => {
         message.textContent = 'Browser storage unavailable. Notes and progress cannot be restored.';
       }
       review.hidden = review.childElementCount === 1;
+      for (const {control,keys} of stars.values()) {
+        control.setAttribute('aria-pressed',String(keys.length > 0));
+        control.textContent = keys.length ? '★ Starred' : '☆ Star';
+      }
       const state = element('strong',current?.record.kind || 'Unread');
       state.dataset.passageState = '';
       progress.replaceChildren(state);
@@ -124,11 +143,52 @@ const PackageRecords = (() => {
       if (event.key === null || event.key.startsWith(prefix)) refresh();
     }
 
-    function render(root) {
+    function renderItemControls(article) {
+      for (const target of items) {
+        const item = article.querySelector('[data-learning-item="' + CSS.escape(target.itemId) + '"]');
+        const control = button('☆ Star',() => {
+          const {keys} = stars.get(target.itemId);
+          if (!keys.length) return save(target,'star');
+          try {
+            for (const key of keys) localStorage.removeItem(key);
+            refresh();
+          } catch {
+            message.textContent = 'Browser storage unavailable. Your star could not be removed.';
+          }
+        });
+        control.className = 'package-star';
+        control.setAttribute('aria-label','Star ' + target.title);
+        stars.set(target.itemId,{control,keys:[]});
+        item.prepend(control);
+        if (!target.question) continue;
+        const form = element('form',null,'package-attempt');
+        const input = element('textarea');
+        inputs.set(target.itemId,input);
+        input.setAttribute('aria-label','Your answer for ' + target.title);
+        input.placeholder = 'Your answer';
+        input.required = true;
+        const list = element('div');
+        list.setAttribute('aria-live','polite');
+        attempts.set(target.itemId,list);
+        form.append(input,element('button','Save attempt','secondary'),list);
+        form.onsubmit = event => {
+          event.preventDefault();
+          if (input.value.trim() && save(target,'attempt',input.value)) input.value = '';
+        };
+        item.querySelector('.exercise-checks').before(form);
+      }
+    }
+
+    function render(root, article) {
+      if (edition) renderItemControls(article);
       const form = element('form');
       const choice = element('select');
       choice.setAttribute('aria-label','Note about');
-      for (const {title,locator} of targets) choice.append(element('option',title+' · p. '+locator.page));
+      for (const {itemId,title,locator} of targets) {
+        const option = element('option',title+' · p. '+locator.page);
+        if (drafts) option.value = itemId ? 'item:' + itemId : 'locator:' + locator.id;
+        choice.append(option);
+      }
       const input = element('textarea');
       input.setAttribute('aria-label','Personal note');
       input.placeholder = 'Write a personal note';
@@ -139,12 +199,20 @@ const PackageRecords = (() => {
       };
       form.append(choice,input,element('button','Save note','primary'));
       form.hidden = targets.length === 0;
+      if (drafts) {
+        inputs.set('note:target',choice);
+        inputs.set('note:text',input);
+        for (const [key,value] of drafts.get(reading.id) || []) {
+          if (inputs.has(key)) inputs.get(key).value = value;
+        }
+      }
       root.replaceChildren(element('h3','Notes and progress'),progress,form,message,notes,review);
       window.addEventListener('storage',storageChanged);
       refresh();
     }
 
     function dispose() {
+      if (drafts) drafts.set(reading.id,[...inputs].map(([key,node]) => [key,node.value]));
       disposed = true;
       window.removeEventListener('storage',storageChanged);
     }

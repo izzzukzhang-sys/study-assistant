@@ -1,0 +1,14 @@
+[
+  {
+    "id": "thermal-lag",
+    "revision": 1,
+    "hash": "04182e52a6e386ff1cc240707c97828f6009882290442decfdedb4a2770b24e1",
+    "reviewer": "study-content-review",
+    "method": "source inspection",
+    "reason": "The slide contains only a prompt.",
+    "fidelity": true,
+    "context": true,
+    "dependencies": {},
+    "rule": "study-markdown/v1"
+  }
+]

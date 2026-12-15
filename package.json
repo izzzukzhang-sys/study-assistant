@@ -5,10 +5,11 @@
   "description": "An offline, browser-based textbook study desk",
   "scripts": {
     "start": "node desk-server.cjs",
-    "test": "node --test tests/study.test.cjs tests/practice.test.cjs tests/practice-retention.test.cjs tests/search.test.cjs tests/learning-store.test.cjs tests/passage-ownership.test.cjs tests/text-extraction.test.cjs tests/notebook.test.cjs tests/notebook-refresh.test.cjs tests/study-package-import.test.cjs tests/study-package.test.cjs",
-    "test:browser": "node --test tests/generic-book.browser.cjs tests/storage.browser.cjs tests/book-source.browser.cjs tests/workspace.browser.cjs tests/learning-store.browser.cjs tests/passage-ownership.browser.cjs tests/navigation-continuity.browser.cjs tests/pdf-lifecycle.browser.cjs tests/text-extraction.browser.cjs tests/notebook.browser.cjs tests/progressive-import.browser.cjs tests/pdf-ocr.browser.cjs tests/textbook-references.browser.cjs tests/field-profiles.browser.cjs tests/study-package.browser.cjs tests/package-records.browser.cjs",
+    "test": "node --test tests/study.test.cjs tests/practice.test.cjs tests/practice-retention.test.cjs tests/search.test.cjs tests/learning-store.test.cjs tests/passage-ownership.test.cjs tests/text-extraction.test.cjs tests/notebook.test.cjs tests/notebook-refresh.test.cjs tests/study-package-import.test.cjs tests/study-package.test.cjs tests/markdown.test.cjs tests/markdown-items.test.cjs tests/markdown-review.test.cjs tests/markdown-revisions.test.cjs tests/markdown-integrity.test.cjs tests/compare-study-skills.test.cjs",
+    "test:browser": "node --test tests/generic-book.browser.cjs tests/storage.browser.cjs tests/book-source.browser.cjs tests/workspace.browser.cjs tests/learning-store.browser.cjs tests/passage-ownership.browser.cjs tests/navigation-continuity.browser.cjs tests/pdf-lifecycle.browser.cjs tests/text-extraction.browser.cjs tests/notebook.browser.cjs tests/progressive-import.browser.cjs tests/pdf-ocr.browser.cjs tests/textbook-references.browser.cjs tests/field-profiles.browser.cjs tests/study-package.browser.cjs tests/package-records.browser.cjs tests/markdown.browser.cjs",
     "test:all": "npm test && npm run test:browser",
-    "test:package": "node --test tests/study-package-import.test.cjs tests/study-package.test.cjs tests/study-package.browser.cjs tests/package-records.browser.cjs"
+    "test:package": "node --test tests/study-package-import.test.cjs tests/study-package.test.cjs tests/study-package.browser.cjs tests/package-records.browser.cjs",
+    "test:markdown": "node --test tests/markdown.test.cjs tests/markdown-items.test.cjs tests/markdown-review.test.cjs tests/markdown-revisions.test.cjs tests/markdown-integrity.test.cjs tests/compare-study-skills.test.cjs tests/markdown.browser.cjs"
   },
   "engines": {
     "node": ">=22"

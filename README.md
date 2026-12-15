@@ -4,6 +4,10 @@ Install the dependencies with `npm ci` in this folder with Node.js 22 or newer. 
 
 ## Study one reading with your own AI
 
+[Study Markdown v1](docs/study-markdown.md) lets you prepare one section, follow its connections, attempt exercises and export a readable copy. Try the [reviewed slide example](docs/study-markdown.md#try-the-one-slide-example) with its original PDF. The earlier JSON package also opens through the same picker.
+
+### Open a JSON study package
+
 Give your AI the [outline skill](skills/study-outline/SKILL.md), the other [preparation skills](docs/study-package-format.md), a PDF and the section you want to study. Keep the original PDF alongside the package folder. You can try the [Seminar folder](tests/fixtures/study-package/seminar/) with its [one-page slide](tests/fixtures/study-package/Seminar.pdf).
 
 1. Choose **Open study package**. Select the folder containing `book.json`, choose **Matching PDF**, then **Open package**.

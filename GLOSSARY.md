@@ -4,6 +4,130 @@ This glossary defines the vocabulary we use to design the study assistant.
 
 ## Language
 
+**Study Markdown**
+
+A portable format for a learner’s study package. Each item can be read in its section, checked against the original PDF and updated independently.
+
+**Study Desk**
+
+The learner’s dashboard for exploring prepared study material, following its links to the textbook and keeping personal notes and progress. AI study skills prepare the content and decide what to recommend, how to explain it and which ideas to connect.
+
+**Individual learning item**
+
+The smallest piece of study material a learner can refer to, check or revise independently, such as a concept, equation, exercise or figure. Within a textbook section, items of the same type share one document and keep their own identities.
+
+**Learning item structure**
+
+Each learning item has a shared set of required details and the essential information for its type. The specialist can add material such as a worked example, a derivation or a comparison when it helps the learner understand or apply the item.
+
+**Integration skill**
+
+The AI study skill that brings together the links each specialist identifies and maintains a separate record of connections across readings and chapters, with supporting textbook evidence. It flags conflicting terms, duplicate items and other errors for the specialist responsible for each item, who alone revises that material for a targeted review.
+
+**Selective reconstruction**
+
+The practice of recreating a particular learning item when a new presentation helps the learner understand or apply it. The learner can still inspect the original, and other items can remain direct references to the textbook.
+
+**Verified revision**
+
+The version of a learning item that passed review with its supporting evidence. An earlier review of the item cannot establish that a changed explanation, answer or illustration is correct.
+
+**Concept reference**
+
+A link to a shared idea across the textbook. The learner can follow it to explore the passages that explain or apply that idea.
+
+**Learning item reference**
+
+A link to one particular explanation, equation, exercise or visual. It follows the same item even if its title or location changes.
+
+**Navigation index**
+
+The guide generated during preparation that connects each concept and learning item to its location in the study package. It also lets learners follow these links in a Markdown export outside Desk.
+
+**Contextual learning item**
+
+An explanation or application of a concept in a particular passage. Each such item keeps its own identity, source evidence and revision history, even when several items refer to the same concept.
+
+**Concept role**
+
+The part a concept plays in a particular section, whether as a core concept, a supporting concept, an assumed prerequisite or an incidental mention. The concept skill identifies this role separately from whether the author defines the term and how the reading plan prioritizes it for the learner.
+
+**Supporting concept**
+
+An idea that helps the learner understand a section’s main explanation or follow a worked example. A short explanation usually suffices.
+
+**Incidental mention**
+
+A term the author uses in passing that the learner can skip without losing the point of the section. Its occurrence can be recorded without preparing a separate explanation.
+
+**Layered explanation**
+
+An explanation whose parts the learner can open separately, with textbook evidence clearly distinguished from AI explanations. The concept skill selects the parts that help with this concept, such as a plain-language account, a visual or a worked example, and links to existing material where useful.
+
+**Reconstructed visual**
+
+A chart, table, diagram or illustration recreated to help the learner understand the original. The learner can inspect the cited source and see which details the AI changed or added.
+
+**Equation verification**
+
+A check of a reconstructed equation against the printed symbols, the meaning and units of its variables, and the mathematical reasoning under its stated assumptions. Where applicable, independent calculations test worked examples or special cases, but agreement in those cases alone cannot prove a general rule.
+
+**Uncertain notation**
+
+A symbol or part of an equation that the reviewer cannot confirm in the original. The learner can inspect the cited location, and any inferred reconstruction is clearly labeled as an inference.
+
+**Textbook derivation**
+
+The author’s steps showing how an equation follows from earlier results or assumptions. The learner can follow a citation to the original reasoning.
+
+**AI-expanded textbook derivation**
+
+The author’s argument with verified intermediate steps supplied by the AI. The learner can distinguish each added step from the steps printed in the textbook.
+
+**Independent AI derivation**
+
+A separate argument the equation skill supplies when it helps the learner understand a result the textbook leaves unexplained. The learner can expand it to inspect its assumptions and reasoning, which must be independently checked before the derivation is presented as verified.
+
+**Progressive source resolution**
+
+When a learner needs a definition, the concept skill checks the current section, then verified learning items from the same textbook, then relevant passages elsewhere in that book. It links an explanation only when the source supports the meaning used in the learner’s passage.
+
+**Pending connection**
+
+A proposed link to material outside the prepared scope. The learner sees what it refers to until a later review can confirm its destination.
+
+**Independent solution**
+
+The exercise skill’s reasoning and answer, recorded from the checked question before consulting the textbook’s answer or worked solution. The skill uses answer choices during solving only when the question requires them.
+
+**Answer reconciliation**
+
+A comparison of the independent solution with the textbook’s answer and any published reasoning. The reviewer checks the question, method and calculations, keeps both answers distinct and flags unresolved disagreements for the learner.
+
+**Exercise verification**
+
+A check of the question, reasoning and answer against the original evidence and a method appropriate to the task. The learner can see separately whether the textbook supplies a key and whether it agrees.
+
+**Textbook confirmed**
+
+An independently checked solution that agrees with the published answer for the same exercise and edition.
+
+**Independently verified**
+
+An exercise solution that passed the relevant independent checks when the reviewer could find no answer key in the material inspected.
+
+**Unverified solution**
+
+A proposed answer that still lacks sufficient checks, even if it matches a published answer.
+
+**Disputed answer**
+
+A disagreement between an independent answer and the published key that remains after the reviewer checks the question, method and rounding.
+
+**Unresolved exercise**
+
+An exercise for which the available evidence cannot support a defensible answer.
+
 **Study package**
 
 A set of study materials a learner prepares with their own AI from a textbook, slides, lecture notes or personal notes. The learner can follow the outline to one reading, study its definitions and formulas, and check the original material.

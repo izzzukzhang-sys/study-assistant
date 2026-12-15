@@ -1,0 +1,19 @@
+{
+  "source": "be5ca728eafb04a5e331b0d5db756a0cd508e6239aed2b710f3c1a33db071ffd",
+  "scope": "Slide 1",
+  "independent": true,
+  "pages": [
+    1
+  ],
+  "items": [],
+  "unchecked": [],
+  "gaps": [
+    {
+      "id": "meaning",
+      "readingId": "discussion",
+      "description": "What does thermal lag mean?",
+      "critical": true
+    }
+  ],
+  "frozenHash": "fd87aca0981e885a3c56d2f9917e713c6de41a1ca9fe9b9429318fc3cd19a935"
+}

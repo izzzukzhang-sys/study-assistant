@@ -7,7 +7,8 @@ const { readFile } = require('node:fs/promises');
 const publicFiles = new Set([
   'index.html', 'desk-favicon.svg', 'study.css', 'notebook.css', 'vendor/pdfjs/modules.js',
   'src/desk/workspace.js', 'src/desk/package-reader.js', 'src/desk/package-records.js',
-  'src/reading/study-package.js',
+  'src/desk/markdown-reader.js',
+  'src/reading/study-package.js', 'src/reading/markdown-items.js', 'src/reading/study-markdown.js',
   'src/textbook/private-curation.js',
   'src/textbook/book-concept-map.js', 'src/textbook/book-index.js', 'src/textbook/book-source.js',
   'src/textbook/concept-correlation.js', 'src/textbook/field-profiles.js', 'src/textbook/formula-extraction.js',

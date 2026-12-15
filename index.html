@@ -30,7 +30,10 @@
   <script defer src="src/notebook/notebook-view.js"></script>
   <script defer src="src/notebook/notebook-controller.js"></script>
   <script defer src="src/reading/study-package.js"></script>
+  <script defer src="src/reading/markdown-items.js"></script>
+  <script defer src="src/reading/study-markdown.js"></script>
   <script defer src="src/desk/package-records.js"></script>
+  <script defer src="src/desk/markdown-reader.js"></script>
   <script defer src="src/desk/package-reader.js"></script>
   <script defer src="src/desk/workspace.js"></script>
 </head>
@@ -124,7 +127,7 @@
   <dialog id="package-dialog" aria-labelledby="package-title">
     <h2 id="package-title">Open study package</h2>
     <form id="package-import">
-      <p>Choose the folder containing book.json and the original PDF. Both stay on this device.</p>
+      <p>Choose the folder containing manifest.json (Study Markdown) or book.json and the original PDF. Both stay on this device.</p>
       <label>Package folder<input id="package-folder" type="file" webkitdirectory required></label>
       <label>Matching PDF<input id="package-pdf" type="file" accept=".pdf,application/pdf" required></label>
       <button id="package-submit" type="submit" class="primary">Open package</button>

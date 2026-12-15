@@ -91,6 +91,23 @@ const StudyPackage = (() => {
     }
   }
 
+  async function validateLocations(reading, key, pages, getText) {
+    const checked = new Map();
+    for (const reference of reading.evidence) {
+      const page = reference?.page;
+      requireValid(Number.isInteger(page) && page > 0 && page <= pages && text(reference.label) &&
+        (reference.box === undefined || validBox(reference.box)), 'Check the PDF page, region and label for ' + key + '.');
+      if (reference.match !== undefined) {
+        if (!checked.has(page)) checked.set(page, normalize(await getText(page)));
+        const content = checked.get(page);
+        const phrase = text(reference.match) && normalize(reference.match);
+        const position = phrase ? content.indexOf(phrase) : -1;
+        requireValid(position >= 0, 'The cited text was not found on PDF p. ' + page + '.');
+        reference.ambiguous = !reference.box && content.indexOf(phrase, position + 1) !== -1;
+      }
+    }
+  }
+
   async function open({read, digest, pages, getText}) {
     async function json(name) {
       const raw = await read(name);
@@ -125,20 +142,7 @@ const StudyPackage = (() => {
       requireValid(readingIds.has(key), 'Choose a reading in this outline.');
       const reading = await json('readings/' + key + '.json');
       validateReading(reading, key, report);
-      const checked = new Map();
-      for (const reference of reading.evidence) {
-        const page = reference?.page;
-        requireValid(Number.isInteger(page) && page > 0 && page <= pages && text(reference.label) &&
-          (reference.box === undefined || validBox(reference.box)), 'Check the PDF page, region and label for ' + key + '.');
-        if (reference.match !== undefined) {
-          if (!checked.has(page)) checked.set(page, normalize(await getText(page)));
-          const content = checked.get(page);
-          const phrase = text(reference.match) && normalize(reference.match);
-          const position = phrase ? content.indexOf(phrase) : -1;
-          requireValid(position >= 0, 'The cited text was not found on PDF p. ' + page + '.');
-          reference.ambiguous = !reference.box && content.indexOf(phrase, position + 1) !== -1;
-        }
-      }
+      await validateLocations(reading, key, pages, getText);
       return reading;
     }
 
@@ -162,7 +166,7 @@ const StudyPackage = (() => {
     return desk;
   }
 
-  return {open, checkAll, validateReport, webCitation, score};
+  return {open, checkAll, validateLocations, validateReport, webCitation, score};
 })();
 
 if (typeof module !== 'undefined') module.exports = StudyPackage;
